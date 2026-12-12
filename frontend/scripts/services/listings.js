@@ -26,33 +26,22 @@ const listingService = {
   // before selecting the signed-in user's listings.
   async getMyListings(ownerId) {
     if (!ownerId) return [];
-    const results = [];
-    const limit = 100;
-    for (let page = 1; ; page++) {
-      const response = await fetch(`${API_URL}/api/v2/listings?page=${page}&limit=${limit}`, {
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error(`Could not load listings (${response.status}).`);
-      const batch = await response.json();
-      if (!Array.isArray(batch)) throw new Error("Unexpected listings response.");
-      results.push(...batch.filter((item) => String(item.owner?.id) === String(ownerId)));
-      if (batch.length < limit) return results;
+    const response = await fetch(
+        `${API_URL}/api/v2/listings/me`,
+        {
+            credentials: "include",
+            cache: "no-store",
+        }
+    );
+    if (!response.ok) {
+        throw new Error(
+            `Could not load listings (${response.status}).`
+        );
     }
+    return response.json();
   },
   async createListing(draft) {
-    const euroToCents = (value) => Math.round(Number(value) * 100);
-    const payload = {
-      title: String(draft.title || "").trim(),
-      description: String(draft.description || "").trim(),
-      category: String(draft.category || "").trim(),
-      location: String(draft.location || "").trim(),
-      price_per_day: euroToCents(draft.price),
-      deposit: euroToCents(draft.deposit),
-      tags: [],
-      features: [],
-      images: [],
-    };
+    const payload = this.buildListingPayload(draft);
     if (!payload.title || !payload.category || !payload.location ||
         !Number.isSafeInteger(payload.price_per_day) || payload.price_per_day < 0 ||
         !Number.isSafeInteger(payload.deposit) || payload.deposit < 0) {
@@ -79,6 +68,114 @@ const listingService = {
       if (response.status === 403) throw new Error("Session expired. Please sign in again.");
       throw new Error(detail || `Publishing failed (${response.status}).`);
     }
+    return response.json();
+  },
+  async getPendingListings() {
+    const response = await fetch(
+        `${API_URL}/api/v2/listings/pending-review`,
+        {
+            credentials: "include",
+            cache: "no-store"
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error("Could not load pending listings.");
+    }
+
+    return response.json();
+  },
+  async getAiModeration(listingId) {
+    const response = await fetch(
+        `${API_URL}/api/v2/listings/${listingId}/moderation`,
+        {
+            credentials: "include",
+            cache: "no-store"
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error("Could not load AI moderation.");
+    }
+
+    return response.json();
+  },
+  async reviewListing(listingId, status, reason, contentVersion) {
+    const csrfToken = await authService.getCsrfToken();
+
+    const response = await fetch(
+        `${API_URL}/api/v2/listings/${listingId}/review`,
+        {
+            method: "PATCH",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": csrfToken
+            },
+            body: JSON.stringify({
+                status: status,
+                reason: reason,
+                content_version: contentVersion
+            })
+        }
+    );
+
+    if (!response.ok) {
+        if (response.status === 409) {
+            throw new Error("Listing has changed. Please refresh.");
+        }
+
+        throw new Error("Could not review listing.");
+    }
+
+    return response.json();
+  },
+  buildListingPayload(draft) {
+    const euroToCents = value => Math.round(Number(value) * 100);
+
+    return {
+        title: String(draft.title || "").trim(),
+        description: String(draft.description || "").trim(),
+        category: String(draft.category || "").trim(),
+        location: String(draft.location || "").trim(),
+        price_per_day: euroToCents(draft.price),
+        deposit: euroToCents(draft.deposit),
+        tags: draft.tags || [],
+        features: draft.features || [],
+        images: draft.images || []
+    };
+  },
+  async updateListing(listingId, draft) {
+    const payload = {
+        ...this.buildListingPayload(draft),
+        content_version: draft.content_version
+    };
+
+    const csrfToken = await authService.getCsrfToken();
+
+    const response = await fetch(
+        `${API_URL}/api/v2/listings/${listingId}`,
+        {
+            method: "PUT",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": csrfToken
+            },
+            body: JSON.stringify(payload)
+        }
+    );
+
+    if (!response.ok) {
+        if (response.status === 409) {
+            throw new Error(
+                "Listing has changed. Reopen it before editing."
+            );
+        }
+
+        throw new Error("Could not update listing.");
+    }
+
     return response.json();
   },
 };

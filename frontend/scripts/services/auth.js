@@ -1,6 +1,7 @@
 "use strict";
 
-const API_URL = "https://rentit-backend-fl4c.onrender.com";
+//const API_URL = "https://rentit-backend-fl4c.onrender.com";
+const API_URL = "http://localhost:8000";
 
 const authService = {
   currentUser: null,

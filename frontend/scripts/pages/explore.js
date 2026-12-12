@@ -143,9 +143,12 @@ function renderPublicListingCard(p) {
   const title = escapeHtml(p.title || "Untitled listing");
   const category = escapeHtml(p.category || "");
   const location = escapeHtml(p.location || "Location not specified");
+  const photo = p.images?.find(image =>
+    image.startsWith("data:image/jpeg;base64,")
+  );
   return `<article class="product-card">
     <div class="product-photo"><a href="#/product/api-${id}" aria-label="View ${title}">
-      <img src="assets/images/calculator.svg" alt="No listing photo available" loading="lazy" />
+      <img src="${escapeHtml(photo || "assets/images/calculator.svg")}" alt="${photo ? title : "No listing photo available"}" loading="lazy"/>
     </a></div>
     <div class="product-info"><div class="loc">${renderIcon("pin")}${location} · ${category}</div>
       <a href="#/product/api-${id}"><h3>${title}</h3></a>

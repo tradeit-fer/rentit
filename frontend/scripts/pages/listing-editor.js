@@ -67,19 +67,55 @@ function renderListingWizardPage(edit = false) {
 ${escapeHtml(d.description)}</textarea>
       </div>`;
   if (n === 1)
-    content = /* HTML */ `<p class="small">
-        Photo uploads are not supported yet. You can publish your listing without photos.
-      </p>
-      <div class="notice">
-        ${renderIcon("info")}
-        <div>
-          <b>Automatic listing review</b>
-          <p class="mt12">
-            Checks the category, photo suitability and description.
-          </p>
+    content = `
+        <label for="listing-images">Listing photos</label>
+
+        <input
+            id="listing-images"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            ${d.imagesLoading ? "disabled" : ""}
+        />
+
+        <p>Choose up to 3 photos.</p>
+
+        <div class="flex gap8">
+            ${(d.images || []).map((image, index) => `
+        <div style="position:relative;">
+          <img
+              src="${escapeHtml(image)}"
+              alt="Listing photo"
+              style="width:120px;
+                   height:120px;
+                   object-fit:cover;"
+            />
+
+              <button
+              type="button"
+              data-action="remove-listing-image"
+              data-index="${index}"
+              ${d.imagesLoading ? "disabled" : ""}
+              style="position:absolute;
+                    top:5px;
+                    right:5px;
+                    background:white;
+                    border-radius:50%;
+                    width:28px;
+                    height:28px;
+                    cursor:pointer;"
+                        >
+                    ×
+              </button>
+              </div>
+          `).join("")}
         </div>
-      </div>
-      <p class="small mt20">Photo review will be available when uploads are supported.</p>`;
+
+        <div class="notice mt20">
+            Photos will be automatically reviewed by AI
+            when you submit your listing.
+        </div>
+    `;
   if (n === 2)
     content = /* HTML */ `<div class="form-grid">
         ${renderInputField("Daily price (€)", "listing-price", d.price, "number", 'min="1" max="9999" step="0.5" required')}${renderInputField("Refundable deposit (€)", "listing-deposit", d.deposit, "number", 'min="0" max="99999" step="1" required')}
@@ -125,7 +161,7 @@ ${escapeHtml(d.description)}</textarea>
   if (n === 3)
     content = /* HTML */ `<div class="listing-preview">
         <img
-          src="${escapeHtml(appState.uploads["listing-0"] || "assets/images/camera.jpg")}"
+          src="${escapeHtml(d.images?.[0] || "assets/images/camera.jpg")}"
           alt="Main listing photo"
         />
         <div>
