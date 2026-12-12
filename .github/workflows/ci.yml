@@ -47,7 +47,12 @@ jobs:
           SESSION_SECRET: "ci-test-session-secret-not-for-production"
           GOOGLE_CLIENT_ID: "dummy-google-client-id"
           GOOGLE_CLIENT_SECRET: "dummy-google-client-secret"
+          FRONTEND_URL: "http://localhost:5500"
+          GROQ_API_KEY: "test-api-key"
+          GROQ_MODERATION_MODEL: "test-model"
+          GROQ_URL: "https://example.invalid/chat/completions"
         run: python -m pytest
+          alembic upgrade head
 
   frontend-tests:
     runs-on: ubuntu-latest
