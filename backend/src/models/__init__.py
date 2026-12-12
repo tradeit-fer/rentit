@@ -9,6 +9,7 @@ from src.models.rentals import Rental
 from src.models.rental_terms import RentalTerms
 from src.models.reviews import Review
 from src.models.auth_sessions import AuthSession
+from src.models.listing_moderation import ListingModeration
 
 __all__ = [
     "User",
@@ -22,4 +23,5 @@ __all__ = [
     "RentalTerms",
     "Review",
     "AuthSession",
+    "ListingModeration"
 ]

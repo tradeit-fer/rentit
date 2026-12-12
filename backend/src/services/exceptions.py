@@ -28,3 +28,6 @@ class BusinessRuleError(ServiceError):
 
 class PermissionDeniedError(ServiceError):
     """Nedovoljna prava."""
+
+class ModerationError(Exception):
+    pass
