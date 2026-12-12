@@ -212,26 +212,59 @@ test("listing wizard requires authentication to publish", () => {
   }
 });
 
-test("My listings loads paginated backend results and filters by owner", async () => {
-  const mine = {id: 1, title: "Calculator", price_per_day: 500, category: "Learning", is_available: true, owner: {id: "user-a"}};
-  const other = {id: 2, title: "Not mine", price_per_day: 300, category: "Tools", is_available: true, owner: {id: "user-b"}};
+test("My listings loads authenticated user's listings", async () => {
+  const mine = {
+    id: 1,
+    title: "Calculator",
+    price_per_day: 500,
+    category: "Learning",
+    is_available: true,
+    status: "active",
+    content_version: 1,
+    owner: { id: "user-a" }
+  };
+
   const urls = [];
+
   const a = createApp(null, async (url) => {
     urls.push(String(url));
-    if (String(url).includes("/api/v2/listings?")) return {ok: true, json: async () => [mine, other]};
+
+    if (String(url).endsWith("/api/v2/listings/me")) {
+      return {
+        ok: true,
+        json: async () => [mine]
+      };
+    }
+
     return new Promise(() => {});
   });
+
   try {
-    a.evaluate('setSignedInUser({id:"user-a",name:"Test User",email:"test@example.com"})');
+    a.evaluate(
+      'setSignedInUser({id:"user-a",name:"Test User",email:"test@example.com"})'
+    );
+
     a.route("listings");
-    for (let i = 0; i < 10 && a.evaluate('appState.ownListingsStatus') !== 'loaded'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+
+    for (
+      let i = 0;
+      i < 10 && a.evaluate("appState.ownListingsStatus") !== "loaded";
+      i++
+    ) {
+      await new Promise(resolve => setTimeout(resolve, 0));
     }
-    assert.equal(a.evaluate('appState.ownListingsStatus'), 'loaded');
-    assert.equal(a.evaluate('appState.ownListings.length'), 1);
-    assert.match(a.d.querySelector('#app').textContent, /Calculator/);
-    assert.doesNotMatch(a.d.querySelector('#app').textContent, /Not mine/);
-    assert.ok(urls.some((url) => url.includes('page=1&limit=100')));
+
+    assert.equal(a.evaluate("appState.ownListingsStatus"), "loaded");
+    assert.equal(a.evaluate("appState.ownListings.length"), 1);
+
+    assert.match(
+      a.d.querySelector("#app").textContent,
+      /Calculator/
+    );
+
+    assert.ok(
+      urls.some(url => url.endsWith("/api/v2/listings/me"))
+    );
   } finally {
     a.close();
   }
