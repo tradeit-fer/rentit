@@ -184,7 +184,10 @@ ${escapeHtml(d.description)}</textarea>
         <strong>${formatDate(d.from || today)} – ${formatDate(d.to || "2026-12-31")}</strong>
       </div>
       <div class="cost-row">
-        <span>Photos</span>${renderBadge("Not uploaded", "gray")}
+        <span>Photos</span>
+        ${(d.images || []).length > 0
+            ? renderBadge(`${d.images.length} uploaded`, "green")
+            : renderBadge("Not uploaded", "gray")}
       </div>
       <hr />
       <div class="notice">
