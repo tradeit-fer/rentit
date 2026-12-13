@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,6 +22,18 @@ class RentalRequest(Base):
         CheckConstraint(
             "end_date > start_date",
             name="ck_rental_request_dates",
+        ),
+        CheckConstraint(
+            "rental_amount_cents IS NULL OR rental_amount_cents >= 0",
+            name="ck_rental_request_rental_amount",
+        ),
+        CheckConstraint(
+            "service_fee_cents IS NULL OR service_fee_cents >= 0",
+            name="ck_rental_request_service_fee",
+        ),
+        CheckConstraint(
+            "deposit_cents IS NULL OR deposit_cents >= 0",
+            name="ck_rental_request_deposit",
         ),
         Index("idx_rental_request_listing_id", "listing_id"),
         Index("idx_rental_request_renter_id", "renter_id"),
@@ -49,6 +62,14 @@ class RentalRequest(Base):
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, server_default="pending"
     )
+
+    message_to_owner: Mapped[str | None] = mapped_column(Text)
+    accepted_terms_version: Mapped[str | None] = mapped_column(String(50))
+
+    # Cijene se snimaju pri slanju zahtjeva. Polja dopuštaju NULL za starije zahtjeve.
+    rental_amount_cents: Mapped[int | None] = mapped_column(Integer)
+    service_fee_cents: Mapped[int | None] = mapped_column(Integer)
+    deposit_cents: Mapped[int | None] = mapped_column(Integer)
 
     listing: Mapped["Listing"] = relationship()
     renter: Mapped["User"] = relationship()

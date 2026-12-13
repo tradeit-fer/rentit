@@ -1,11 +1,11 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from src.models.listings import Listing # oglas
 from src.models.rentals import Rental   # potvrđeni ili aktivni najam
-from src.models.rental_request import RentalRequest # zatjev za najam   
+from src.models.rental_request import RentalRequest # zatjev za najam
 from src.models.rental_terms import RentalTerms # financijski uvjeti najma
 
 from src.schemas.rentals import (
@@ -21,6 +21,13 @@ PLATFORM_FEE_RATE = 0.10
 BLOCKING_RENTAL_STATUSES = ("confirmed", "active")
 
 
+def _as_utc_midnight(day: date | datetime) -> datetime:
+    """Pretvara kalendarski datum najma u UTC granicu pohranjenu u bazi."""
+    if isinstance(day, datetime):
+        day = day.astimezone(timezone.utc).date()
+    return datetime.combine(day, time.min, tzinfo=timezone.utc)
+
+
 def _is_available(db: Session, listing_id: int, start_date, end_date) -> bool:
     """
     Termin je zauzet ako postoji najam (rentals) za isti oglas čiji se
@@ -32,8 +39,8 @@ def _is_available(db: Session, listing_id: int, start_date, end_date) -> bool:
         .where(
             Rental.listing_id == listing_id,
             Rental.status.in_(BLOCKING_RENTAL_STATUSES),
-            RentalRequest.start_date < end_date,
-            RentalRequest.end_date > start_date,
+            RentalRequest.start_date < _as_utc_midnight(end_date),
+            RentalRequest.end_date > _as_utc_midnight(start_date),
         )
         .limit(1)
     )
@@ -41,7 +48,7 @@ def _is_available(db: Session, listing_id: int, start_date, end_date) -> bool:
 
 
 def _compute_price(price_cents: int, days: int) -> tuple[int, int, int]:
-    """Vraća (rental_amount_cents, platform_fee_cents, total_amount_cents)."""
+    """Vraća međuzbroj najma, naknadu platforme i ukupni iznos, sve u centima."""
     rental_amount_cents = price_cents * days
     platform_fee_cents = int(rental_amount_cents * PLATFORM_FEE_RATE)
     return rental_amount_cents, platform_fee_cents, rental_amount_cents + platform_fee_cents
@@ -74,8 +81,11 @@ def calculate_quote(db: Session, quote_data: RentalQuoteCreate) -> RentalQuoteRe
         end_date=quote_data.end_date,
         days=days,
         price_per_day_cents=listing.price_cents,
+        rental_amount_cents=rental_amount_cents,
         service_fee_cents=platform_fee_cents,
+        deposit_cents=listing.deposit_cents,
         total_cents=total_cents,
+        total_with_deposit_cents=total_cents + listing.deposit_cents,
     )
 
 
@@ -99,12 +109,21 @@ def create_booking(
     if not _is_available(db, listing.id, booking_data.start_date, booking_data.end_date):
         return None
 
+    rental_amount_cents, service_fee_cents, _ = _compute_price(
+        listing.price_cents, (booking_data.end_date - booking_data.start_date).days
+    )
+
     request_row = RentalRequest(
         listing_id=listing.id,
         renter_id=renter_id,
-        start_date=booking_data.start_date,
-        end_date=booking_data.end_date,
+        start_date=_as_utc_midnight(booking_data.start_date),
+        end_date=_as_utc_midnight(booking_data.end_date),
         status="pending",
+        message_to_owner=booking_data.message_to_owner,
+        accepted_terms_version=booking_data.accepted_terms_version,
+        rental_amount_cents=rental_amount_cents,
+        service_fee_cents=service_fee_cents,
+        deposit_cents=listing.deposit_cents,
     )
     db.add(request_row)
     db.commit()
@@ -131,9 +150,15 @@ def accept_request(db: Session, request_id: int, owner_id: str) -> Rental | None
         return None
 
     days = (request_row.end_date - request_row.start_date).days
-    rental_amount_cents, platform_fee_cents, total_cents = _compute_price(
-        listing.price_cents, days
-    )
+    if request_row.rental_amount_cents is None or request_row.service_fee_cents is None:
+        # Stariji zahtjevi nemaju cjenovni snimak pa zadržavamo prijašnji izračun.
+        rental_amount_cents, platform_fee_cents, total_cents = _compute_price(
+            listing.price_cents, days
+        )
+    else:
+        rental_amount_cents = request_row.rental_amount_cents
+        platform_fee_cents = request_row.service_fee_cents
+        total_cents = rental_amount_cents + platform_fee_cents
 
     rental_row = Rental(
         request_id=request_row.id,

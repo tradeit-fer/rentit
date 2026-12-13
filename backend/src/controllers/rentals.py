@@ -6,7 +6,9 @@ from src.models.users import User
 from src.schemas.error import ErrorResponse
 from src.schemas.rentals import (
     HandoverCreate,
+    RentalAcceptanceResponse,
     RentalBookingCreate,
+    RentalBookingResponse,
     RentalQuoteCreate,
     RentalQuoteResponse,
 )
@@ -42,6 +44,7 @@ def create_rental_quote(
 # POST /api/v2/rentals - potvrda i kreiranje rezervacije
 @router.post(
     "",
+    response_model=RentalBookingResponse,
     status_code = status.HTTP_201_CREATED,
     responses = {
         400: {"model": ErrorResponse},
@@ -62,11 +65,42 @@ def create_booking(
         raise HTTPException(
             status_code = status.HTTP_400_BAD_REQUEST,
             detail = {
-                "code": "INVALID_QUOTE",
-                "message": "Ponuda (quote) je istekla ili nije važeća."
+                "code": "INVALID_BOOKING_REQUEST",
+                "message": "Oglas, datumi ili dostupnost ne dopuštaju ovu rezervaciju."
             },
         )
     return booking
+
+
+@router.post(
+    "/requests/{request_id}/accept",
+    response_model=RentalAcceptanceResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+    },
+)
+def accept_rental_request(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _csrf: None = Depends(verify_csrf),
+):
+    """Vlasnik prihvaća zahtjev na čekanju i prima potvrđeni najam."""
+    rental = rental_service.accept_request(
+        db=db, request_id=request_id, owner_id=current_user.id
+    )
+    if rental is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "REQUEST_NOT_FOUND_OR_NOT_ACCEPTABLE",
+                "message": "Zahtjev nije pronađen, više nije dostupan ili niste vlasnik oglasa.",
+            },
+        )
+    return rental
 
 # POST /api/v2/rentals/{rental_id}/handover - primopredaja
 @router.post(
