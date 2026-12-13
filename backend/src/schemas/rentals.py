@@ -1,11 +1,13 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional
 
+from datetime import date
+
 # frontend šalje kada želi izračunati cijenu i provjeriti dostupnost na određene datume
 class RentalQuoteCreate(BaseModel):
     listing_id: int = Field(..., example = 1)
-    start_date: str = Field(..., example = "2026-11-07")    # ISO format datuma
-    end_date: str = Field(..., example = "2026-11-10")
+    start_date: date = Field(..., example = "2026-11-07")    # ISO format datuma
+    end_date: date = Field(..., example = "2026-11-10")
 
 # backend vraća odgovor na izračun cijena
 class RentalQuoteResponse(BaseModel):

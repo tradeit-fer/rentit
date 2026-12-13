@@ -3,16 +3,16 @@ from datetime import datetime, timezone
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from src.models.listings import Listing
-from src.models.rentals import Rental
-from src.models.rental_request import RentalRequest
-from src.models.rental_terms import RentalTerms
+from src.models.listings import Listing # oglas
+from src.models.rentals import Rental   # potvrđeni ili aktivni najam
+from src.models.rental_request import RentalRequest # zatjev za najam   
+from src.models.rental_terms import RentalTerms # financijski uvjeti najma
 
 from src.schemas.rentals import (
-    HandoverCreate,
-    RentalBookingCreate,
-    RentalQuoteCreate,
-    RentalQuoteResponse,
+    HandoverCreate, # podatci za preuzimanje/povrat predmeta
+    RentalBookingCreate,    # ulazni podatci zahtjeva za najam
+    RentalQuoteCreate,  # ulazni podatci za izračun cijene
+    RentalQuoteResponse,    # oblik odgovora s izračunom
 )
 
 PLATFORM_FEE_RATE = 0.10
