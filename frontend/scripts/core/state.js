@@ -53,6 +53,8 @@ const appState = {
     deposit: 50,
     location: "Zagreb",
     type: "Item",
+    images: [],
+    imagesLoading: false,
   },
   uploads: {},
   rating: 5,
@@ -66,6 +68,9 @@ const appState = {
   adminDecision: "",
   paused: [],
   published: false,
+  pendingListings: [],
+  pendingListingsStatus: "idle",
+  pendingListingsError: "",
 };
 
 /**
@@ -116,6 +121,9 @@ function setSignedInUser(user) {
   appState.ownListings = [];
   appState.ownListingsStatus = "idle";
   appState.ownListingsError = "";
+  appState.pendingListings = [];
+  appState.pendingListingsStatus = "idle";
+  appState.pendingListingsError = "";
   const email = String(user?.email || "");
   const name = String(user?.name || "").trim() || email.split("@")[0];
   const [first = "", ...rest] = name.split(/\s+/);
@@ -140,6 +148,9 @@ function setSignedOut() {
   appState.ownListings = [];
   appState.ownListingsStatus = "idle";
   appState.ownListingsError = "";
+  appState.pendingListings = [];
+  appState.pendingListingsStatus = "idle";
+  appState.pendingListingsError = "";
   appState.auth = { status: "anonymous", user: null };
   appState.profile = { first: "", last: "", email: "", phone: "", city: "", bio: "", display_name: "", avatar_key: "" };
 }
@@ -177,19 +188,23 @@ function getFilteredListings() {
  * @param {*} p See docs/ARCHITECTURE.md for data flow and page variants.
  */
 function prefillListingDraft(p) {
-  appState.listing = {
-    title: p.title || p.name,
-    description: p.description || p.desc,
-    category: p.category,
-    price: p.price,
-    deposit: p.deposit ?? 30,
-    location: p.location || "Zagreb",
-    type: "Item",
-    aiChecked: false,
-  };
-  appState.editId = p.id;
-  appState.uploads["listing-0"] = "assets/images/" + p.img;
-}
+    appState.listing = {
+        title: p.title,
+        description: p.description || "",
+        category: p.category,
+        price: p.price_per_day / 100,
+        deposit: p.deposit / 100,
+        location: p.location,
+        type: "Item",
+        images: [...(p.images || [])],
+        imagesLoading: false,
+        tags: [...(p.tags || [])],
+        features: [...(p.features || [])],
+        content_version: p.content_version
+    };
+
+    appState.editId = p.id;
+  }
 
 /**
  * capture listing draft

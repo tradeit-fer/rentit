@@ -17,6 +17,7 @@ from src.models.rentals import Rental
 from src.models.reviews import Review
 from src.models.user_profiles import UserProfile
 from src.models.auth_sessions import AuthSession
+from src.models.listing_moderation import ListingModeration
 
 target_metadata = Base.metadata
 

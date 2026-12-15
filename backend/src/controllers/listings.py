@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session
 
 from src.dependencies import get_db
 from src.schemas.error import ErrorResponse
-from src.schemas.listing import ListingCreate, ListingResponse
+from src.schemas.listing import ListingCreate, ListingResponse, ListingUpdate
 from src.services.listing_service import ListingService
-from src.services.exceptions import NotFoundError
-
+from src.services.exceptions import NotFoundError, ConflictError, BusinessRuleError, PermissionDeniedError
+from src.schemas.moderation import AdminModerationRequest, ListingModerationResponse
 from src.services.session_service import get_current_user, verify_csrf
+from src.authorization import require_admin
 
 router = APIRouter(prefix = "/api/v2/listings", tags = ["Listings"])
 
@@ -122,6 +123,76 @@ def get_listings(
         )
     return listings
 
+@router.get(
+    "/pending-review",
+    response_model=list[ListingResponse]
+)
+def get_pending_listings(
+    db: Session = Depends(get_db),
+    admin=Depends(require_admin)
+):
+    return ListingService(db).get_pending_listings()
+
+# GET /api/v2/listings/me - dohvaca sve vlastite oglase neovisno jesu li odobreni ili ne
+@router.get(
+        "/me",
+        response_model=list[ListingResponse]
+)
+def get_my_listings(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
+    return ListingService(db).get_my_listings(current_user.id)
+
+@router.patch(
+        "/{listing_id}/review",
+        response_model=ListingResponse
+)
+def review_listing(
+    listing_id: int,
+    decision: AdminModerationRequest,
+    db: Session = Depends(get_db),
+    admin=Depends(require_admin),
+    _csrf: None = Depends(verify_csrf)
+):
+    try:
+        return ListingService(db).review_listing(
+            listing_id=listing_id,
+            admin_id=admin.id,
+            decision=decision
+        )
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=e.message
+        ) from e
+
+    except ConflictError as e:
+        raise HTTPException(
+            status_code=409,
+            detail=e.message
+        ) from e
+
+    except BusinessRuleError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=e.message
+        ) from e
+
+@router.get(
+        "/{listing_id}/moderation",
+        response_model=ListingModerationResponse
+)
+def get_ai_moderation(listing_id: int, db: Session = Depends(get_db), admin=Depends(require_admin)):
+    try:
+        return ListingService(db).get_ai_moderation(listing_id)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=e.message
+        ) from e
+
 # GET /api/v2/listings/{listing_id} - detalji jednog oglasa
 @router.get(
     "/{listing_id}",
@@ -169,3 +240,39 @@ def create_listing(
             },
         )
     return new_listing
+
+@router.put(
+    "/{listing_id}",
+    response_model=ListingResponse
+)
+def update_listing(
+    listing_id: int,
+    payload: ListingUpdate,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    _csrf: None = Depends(verify_csrf)
+):
+    try:
+        return ListingService(db).update_listing(
+            listing_id=listing_id,
+            owner_id=current_user.id,
+            data=payload
+        )
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=e.message
+        ) from e
+
+    except PermissionDeniedError as e:
+        raise HTTPException(
+            status_code=403,
+            detail=e.message
+        ) from e
+
+    except ConflictError as e:
+        raise HTTPException(
+            status_code=409,
+            detail=e.message
+        ) from e

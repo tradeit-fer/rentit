@@ -9,3 +9,5 @@ itsdangerous
 httpx
 httpx2
 pytest
+Pillow==13.0.0
+pydantic==2.14.2

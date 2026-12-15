@@ -79,11 +79,13 @@ function renderCurrentRoute() {
       html = renderListingWizardPage();
       break;
     case "edit-listing":
-      if (!appState.listing.title) {
-        prefillListingDraft(sampleListings[5]);
-        appState.listingStep = 0;
+      if (isSignedIn() && appState.editId != null) {
+          html = renderListingWizardPage(true);
+      } else {
+          html = renderAccountLayout(
+              '<p>Select a listing to edit from My listings.</p>'
+          );
       }
-      html = renderListingWizardPage(true);
       break;
     case "saved":
       html = renderSavedListingsPage();
@@ -172,6 +174,17 @@ function renderCurrentRoute() {
   if (base === "listings" && isSignedIn() && appState.ownListingsStatus === "idle") {
     loadMyListings();
   }
+  if (
+    currentRoute === "admin/listings" &&
+    isAdmin() &&
+    appState.pendingListingsStatus !== "loading" &&
+    (
+        appState.pendingListingsStatus === "idle" ||
+        previousRoute !== currentRoute
+    )
+  ) {
+    loadPendingListings();
+  }
 }
 
 /** Fetch real listings once per visit/session; re-render only while on this route. */
@@ -236,4 +249,44 @@ async function loadPublicListings(key = JSON.stringify(getPublicListingApiFilter
     appState.publicListingsStatus = "error";
   }
   if (currentRoute.startsWith("explore") || currentRoute.startsWith("product/api-")) renderCurrentRoute();
+}
+
+async function loadPendingListings() {
+    if (!isAdmin()) return;
+
+    const auth = appState.auth;
+
+    appState.pendingListingsStatus = "loading";
+    appState.pendingListingsError = "";
+
+    try {
+        const listings = await listingService.getPendingListings();
+
+        const results = await Promise.all(
+            listings.map(async (listing) => {
+                const moderation =
+                    await listingService.getAiModeration(listing.id);
+
+                return {
+                    ...listing,
+                    moderation: moderation
+                };
+            })
+        );
+
+        if (appState.auth !== auth || !isAdmin()) return;
+
+        appState.pendingListings = results;
+        appState.pendingListingsStatus = "loaded";
+
+    } catch (error) {
+        if (appState.auth !== auth || !isAdmin()) return;
+
+        appState.pendingListingsStatus = "error";
+        appState.pendingListingsError = error.message;
+    }
+
+    if (currentRoute === "admin/listings") {
+        renderCurrentRoute();
+    }
 }

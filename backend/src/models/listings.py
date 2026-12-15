@@ -60,6 +60,12 @@ class Listing(Base):
     features: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     images: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
 
+    content_version: Mapped[int] = mapped_column(
+    Integer,
+    nullable=False,
+    server_default="1"
+    )
+
     status: Mapped[str] = mapped_column(
         String(50),
         nullable=False,

@@ -4,6 +4,56 @@
  */
 "use strict";
 
+async function prepareListingImage(file) {
+    if (file.size > 8 * 1024 * 1024) {
+        throw new Error("Original photo exceeds 8 MB.");
+    }
+
+    const bitmap = await createImageBitmap(file);
+
+    try {
+        const scale = Math.min(
+            1,
+            1280 / bitmap.width,
+            1280 / bitmap.height
+        );
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.max(
+            1, Math.round(bitmap.width * scale)
+        );
+
+        canvas.height = Math.max(
+            1, Math.round(bitmap.height * scale)
+        );
+
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.drawImage(
+            bitmap,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        const image = canvas.toDataURL("image/jpeg", 0.8);
+
+        if (atob(image.split(",")[1]).length > 1024 * 1024) {
+            throw new Error("Processed photo exceeds 1 MiB.");
+        }
+
+        return image;
+
+    } finally {
+        bitmap.close();
+    }
+}
+
 document.addEventListener("click", async (event) => {
   // The skip link moves focus without changing the hash route.
   if (event.target.closest(".skip-link")) {
@@ -36,10 +86,11 @@ document.addEventListener("click", async (event) => {
         deposit: 50,
         location: "Zagreb",
         type: "Item",
+        images: [],
+        imagesLoading: false,
       };
     }
     if (target === "edit-listing") {
-      prefillListingDraft(sampleListings[5]);
       appState.listingStep = 0;
     }
     closeModal();
@@ -69,6 +120,18 @@ document.addEventListener("click", async (event) => {
       el.setAttribute("aria-label", screenNavigatorCollapsed ? "Show All screens button" : "Hide All screens button");
       const arrow = el.querySelector("span");
       if (arrow) arrow.textContent = screenNavigatorCollapsed ? "›" : "‹";
+      break;
+    }
+    case "remove-listing-image": {
+      if (appState.listing.imagesLoading) break;
+
+      const index = Number(el.dataset.index);
+
+      appState.listing.images = appState.listing.images.filter(
+          (_, i) => i !== index
+      );
+
+      renderCurrentRoute();
       break;
     }
     case "close":
@@ -233,15 +296,19 @@ document.addEventListener("click", async (event) => {
       ][appState.rating];
       break;
     case "edit-listing": {
-      let p = el.dataset.id.startsWith("own-")
-        ? appState.ownListings[Number(el.dataset.id.slice(4))]
-        : findListing(el.dataset.id);
-      prefillListingDraft({
-        ...p,
-        id: el.dataset.id,
-        img: p.img || "camera.jpg",
-      });
+      const listing = appState.ownListings.find(
+          p => String(p.id) === el.dataset.id
+      );
+
+      if (!listing) {
+          showToast("Listing not found.");
+          break;
+      }
+
+      prefillListingDraft(listing);
+
       appState.listingStep = 0;
+
       navigateTo("edit-listing");
       break;
     }
@@ -473,21 +540,27 @@ document.addEventListener("click", async (event) => {
       renderCurrentRoute();
       break;
     case "moderate-approve": {
-      const row = el.closest(".rental-card");
-      row.querySelector(".badge").outerHTML = renderBadge(
-        "Listing approved",
-        "",
-        "check",
-      );
-      row.querySelectorAll("button").forEach((b) => (b.disabled = true));
-      showToast("Listing approved.");
+      try {
+          el.disabled = true;
+          await listingService.reviewListing(
+              Number(el.dataset.id),
+              "approved",
+              null,
+              Number(el.dataset.version)
+          );
+          showToast("Listing approved.");
+          await loadPendingListings();
+      } catch (error) {
+          showToast(error.message);
+          await loadPendingListings();
+      }
       break;
     }
     case "moderate-reject":
       showModal(
         /* HTML */ `${renderDialogHeading("Request listing changes")}
           <p>Clearly explain what the owner needs to change.</p>
-          <form id="moderation-form" data-id="${el.dataset.id}">
+          <form id="moderation-form" data-id="${escapeHtml(el.dataset.id)}" data-version="${escapeHtml(el.dataset.version)}">
             <label for="moderation-reason">Reason & instructions</label>
             <textarea
               id="moderation-reason"
@@ -644,6 +717,10 @@ document.addEventListener("submit", async (event) => {
       showToast("Your review has been published.");
       break;
     case "listing-form": {
+      if (appState.listing.imagesLoading) {
+        showToast("Please wait until photos are processed.");
+        break;
+      }
       if (appState.listingStep === 2) {
         const from = parseDateInput(selectElement("#listing-from")?.value);
         const to = parseDateInput(selectElement("#listing-to")?.value);
@@ -667,10 +744,6 @@ document.addEventListener("submit", async (event) => {
           showToast("Confirm that the listing details are accurate.");
           break;
         }
-        if (currentRoute === "edit-listing") {
-          showToast("Editing published listings is not supported by the API yet.");
-          break;
-        }
         if (!isSignedIn()) {
           showToast("Sign in to publish a listing.");
           break;
@@ -682,7 +755,15 @@ document.addEventListener("submit", async (event) => {
           submitButton.textContent = "Publishing...";
         }
         try {
-          const created = await listingService.createListing(appState.listing);
+          const created = currentRoute === "edit-listing" ? await listingService.updateListing(
+            appState.editId,
+            appState.listing
+              ) : await listingService.createListing(
+            appState.listing
+          );
+          appState.editId = null;
+          appState.listing.images = [];
+          appState.listing.imagesLoading = false;
           // Refresh the server-backed list after a successful creation.
           appState.ownListings = [];
           appState.publicListings = [];
@@ -692,7 +773,11 @@ document.addEventListener("submit", async (event) => {
           appState.ownListingsError = "";
           appState.listingStep = 0;
           navigateTo("listings");
-          showToast("Listing published successfully.");
+          if (created.status === "active") {
+            showToast("Listing published successfully.");
+          } else {
+            showToast("Listing submitted for review.");
+          }
         } catch (error) {
           showToast(error.message || "Could not publish listing. Please try again.");
         } finally {
@@ -845,18 +930,37 @@ document.addEventListener("submit", async (event) => {
       );
       break;
     case "moderation-form": {
-      const row = selectElement("#moderation-" + form.dataset.id);
-      if (row) {
-        row.querySelector(".badge").outerHTML = renderBadge(
-          "Changes requested",
-          "amber",
-        );
-        row.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      const reason = String(f.get("reason") || "").trim();
+
+      if (!reason) {
+          showToast("Rejection reason is required.");
+          break;
       }
-      closeModal();
-      showToast("Change request recorded.");
+
+      const submitButton = form.querySelector('button[type="submit"]');
+      if (submitButton?.disabled) break;
+
+      try {
+          if (submitButton) submitButton.disabled = true;
+
+          await listingService.reviewListing(
+              Number(form.dataset.id),
+              "rejected",
+              reason,
+              Number(form.dataset.version)
+          );
+
+          closeModal();
+          showToast("Change request recorded.");
+          await loadPendingListings();
+
+      } catch (error) {
+          showToast(error.message);
+          await loadPendingListings();
+      }
+
       break;
-    }
+  }
     case "user-note-form":
       closeModal();
       showToast("Admin note saved.");
@@ -864,8 +968,47 @@ document.addEventListener("submit", async (event) => {
   }
 });
 
-document.addEventListener("change", (event) => {
+document.addEventListener("change", async (event) => {
   const el = event.target;
+  if (el.id === "listing-images") {
+    const files = Array.from(el.files);
+    const draft = appState.listing;
+
+    if ((draft.images || []).length + files.length > 3) {
+        showToast("Choose a maximum of 3 photos.");
+        el.value = "";
+        return;
+    }
+
+    draft.imagesLoading = true;
+    el.disabled = true;
+
+    try {
+        const images = [];
+
+        for (const file of files) {
+            images.push(await prepareListingImage(file));
+        }
+
+        draft.images = [...(draft.images || []), ...images];
+
+    } catch (error) {
+        showToast(error.message);
+
+    } finally {
+        draft.imagesLoading = false;
+
+        if (
+            appState.listing === draft &&
+            (currentRoute === "new-listing" || currentRoute === "edit-listing") &&
+            appState.listingStep === 1
+        ) {
+            renderCurrentRoute();
+        }
+    }
+
+    return;
+  }
   if (el.name === "category-filter") {
     appState.category = el.value;
     renderCurrentRoute();

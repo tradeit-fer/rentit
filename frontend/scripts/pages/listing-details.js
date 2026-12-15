@@ -144,7 +144,22 @@ function renderPublicListingDetails(encodedId) {
       : !p
         ? '<p role="alert">Listing not found.</p>'
         : `<div class="section-card" style="padding:24px">
-            <h1>${escapeHtml(p.title || "Untitled listing")}</h1>
+              <h1>${escapeHtml(p.title || "Untitled listing")}</h1>
+            <div class="flex gap8" style="flex-wrap:wrap;">
+              ${(p.images || [])
+                  .filter(image =>
+                      image.startsWith("data:image/jpeg;base64,")
+                  )
+                  .map((image, index) => `
+                      <img
+                          src="${escapeHtml(image)}"
+                          alt="Listing photo ${index + 1}"
+                          style="max-width:100%;
+                                max-height:350px;
+                                object-fit:contain;"
+                      />
+                  `).join("")}
+            </div>
             <p class="muted">${escapeHtml(p.category || "")} · ${escapeHtml(p.location || "")}</p>
             <p>${escapeHtml(p.description || "No description provided.")}</p>
             <p><strong>${formatCurrency(Number(p.price_per_day || 0) / 100)}</strong> / day</p>
