@@ -15,6 +15,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.database import Base
+from rentals import Rental
+from users import User
 
 
 class Review(Base):
@@ -67,12 +69,12 @@ class Review(Base):
         server_default=func.current_timestamp(),
     )
 
-    rental: Mapped["Rental"] = relationship(back_populates="reviews")
+    rental: Mapped[Rental] = relationship(back_populates="reviews")
 
-    author: Mapped["User"] = relationship(
+    author: Mapped[User] = relationship(
         foreign_keys=[author_id]
     )
 
-    subject: Mapped["User"] = relationship(
+    subject: Mapped[User] = relationship(
         foreign_keys=[subject_id]
     )

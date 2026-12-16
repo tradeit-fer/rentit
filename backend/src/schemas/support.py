@@ -1,7 +1,8 @@
 # za otvaranje tiketa prema podršci i odgovaranje na tikete
 
+from datetime import datetime
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List
 
 # kreiranje novog tiketa (POST /api/v2/support/tickets)
 class SupportTicketCreate(BaseModel):

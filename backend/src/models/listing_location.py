@@ -10,6 +10,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.database import Base
+from listings import Listing
 
 
 class ListingLocation(Base):
@@ -37,4 +38,4 @@ class ListingLocation(Base):
 
     public_location: Mapped[str | None] = mapped_column(String(255))
 
-    listing: Mapped["Listing"] = relationship(back_populates="location")
+    listing: Mapped[Listing] = relationship(back_populates="location")
