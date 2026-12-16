@@ -2,6 +2,7 @@ from sqlalchemy import ForeignKey, String, UniqueConstraint, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from src.database import Base
+from users import User
 
 
 class ExternalIdentity(Base):
@@ -39,6 +40,6 @@ class ExternalIdentity(Base):
 #        server_default=func.current_timestamp(),
 #    )
 
-    user: Mapped["User"] = relationship(
+    user: Mapped[User] = relationship(
         back_populates="external_identities"
     )

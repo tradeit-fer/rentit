@@ -2,6 +2,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.database import Base
+from rentals import Rental
 
 
 class RentalTerms(Base):
@@ -44,4 +45,4 @@ class RentalTerms(Base):
         Integer, nullable=False
     )
 
-    rental: Mapped["Rental"] = relationship(back_populates="terms")
+    rental: Mapped[Rental] = relationship(back_populates="terms")

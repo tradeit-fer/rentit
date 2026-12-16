@@ -2,9 +2,11 @@ from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
+from user_profiles import UserProfile
 from src.database import Base
 
+from external_identities import ExternalIdentity
+from listings import Listing
 
 class User(Base):
     __tablename__ = "users"
@@ -28,19 +30,19 @@ class User(Base):
         server_default=func.true(),
     )
 
-    profile: Mapped["UserProfile | None"] = relationship(
+    profile: Mapped[UserProfile | None] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
         uselist=False,
     )
 
-    external_identities: Mapped[list["ExternalIdentity"]] = relationship(
+    external_identities: Mapped[list[ExternalIdentity]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
 
-    listings: Mapped[list["Listing"]] = relationship(
+    listings: Mapped[list[Listing]] = relationship(
         back_populates="owner"
     )
