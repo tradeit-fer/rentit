@@ -11,9 +11,6 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from listings import Listing
-from users import User
-from rentals import Rental
 
 from src.database import Base
 
@@ -74,10 +71,10 @@ class RentalRequest(Base):
     service_fee_cents: Mapped[int | None] = mapped_column(Integer)
     deposit_cents: Mapped[int | None] = mapped_column(Integer)
 
-    listing: Mapped[Listing] = relationship()
-    renter: Mapped[User] = relationship()
+    listing: Mapped["Listing"] = relationship()
+    renter: Mapped["User"] = relationship()
 
-    rental: Mapped[Rental | None] = relationship(
+    rental: Mapped["Rental | None"] = relationship(
         back_populates="request",
         uselist=False,
     )

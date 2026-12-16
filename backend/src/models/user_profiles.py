@@ -2,7 +2,6 @@ from sqlalchemy import ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.database import Base
-from users import User
 
 class UserProfile(Base):
     __tablename__ = "user_profiles"
@@ -23,4 +22,4 @@ class UserProfile(Base):
     bio: Mapped[str | None] = mapped_column(Text)
     avatar_key: Mapped[str | None] = mapped_column(String(255))
 
-    user: Mapped[User] = relationship(back_populates="profile")
+    user: Mapped["User"] = relationship(back_populates="profile")

@@ -6,11 +6,6 @@ from sqlalchemy import (
     String,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from rental_request import RentalRequest
-from listings import Listing
-from users import User
-from rental_terms import RentalTerms
-from reviews import Review
 from src.database import Base
 
 
@@ -43,14 +38,14 @@ class Rental(Base):
         Index("idx_rentals_renter_id", "renter_id"),
     )
 
-    request: Mapped[RentalRequest] = relationship(
+    request: Mapped["RentalRequest"] = relationship(
         back_populates="rental"
     )
 
-    listing: Mapped[Listing] = relationship()
-    renter: Mapped[User] = relationship()
+    listing: Mapped["Listing"] = relationship()
+    renter: Mapped["User"] = relationship()
 
-    terms: Mapped[RentalTerms | None] = relationship(
+    terms: Mapped["RentalTerms | None"] = relationship(
         back_populates="rental",
         cascade="all, delete-orphan",
         passive_deletes=True,

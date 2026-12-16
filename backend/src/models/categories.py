@@ -2,7 +2,6 @@ from sqlalchemy import ForeignKey, Identity, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.database import Base
-from listings import Listing
 
 class Category(Base):
     __tablename__ = "categories"
@@ -24,10 +23,10 @@ class Category(Base):
         remote_side="Category.id",
     )
 
-    children: Mapped[list[Category]] = relationship(
+    children: Mapped[list["Category"]] = relationship(
         back_populates="parent"
     )
 
-    listings: Mapped[list[Listing]] = relationship(
+    listings: Mapped[list["Listing"]] = relationship(
         back_populates="category"
     )

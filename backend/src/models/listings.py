@@ -15,9 +15,6 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.database import Base
-from users import User
-from categories import Category
-from listing_location import ListingLocation
 
 
 class Listing(Base):
@@ -87,12 +84,12 @@ class Listing(Base):
         server_default=func.current_timestamp(),
     )
 
-    owner: Mapped[User] = relationship(back_populates="listings")
-    category: Mapped[Category | None] = relationship(
+    owner: Mapped["User"] = relationship(back_populates="listings")
+    category: Mapped["Category | None"] = relationship(
         back_populates="listings"
     )
 
-    location: Mapped[ListingLocation | None] = relationship(
+    location: Mapped["ListingLocation | None"] = relationship(
         back_populates="listing",
         cascade="all, delete-orphan",
         passive_deletes=True,
