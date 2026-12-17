@@ -84,7 +84,7 @@ class StripePaymentProvider:
         session = self._stripe.checkout.Session.create(
             mode="setup",
             customer=customer_id,
-            payment_method_types=["card"],
+            allowed_payment_method_types=["card"],
             success_url=success_url,
             cancel_url=cancel_url,
             setup_intent_data={"metadata": {"rentit_user_id": user_id}},
