@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -16,6 +16,7 @@ from src.schemas.rentals import (
 )
 
 PLATFORM_FEE_RATE = 0.10
+MAX_RENTAL_DURATION = timedelta(hours=24)
 
 # Statusi najmova koji blokiraju termin
 BLOCKING_RENTAL_STATUSES = ("confirmed", "active")
@@ -54,6 +55,11 @@ def _compute_price(price_cents: int, days: int) -> tuple[int, int, int]:
     return rental_amount_cents, platform_fee_cents, rental_amount_cents + platform_fee_cents
 
 
+def _is_valid_duration(start_date: date | datetime, end_date: date | datetime) -> bool:
+    duration = end_date - start_date
+    return timedelta(0) < duration <= MAX_RENTAL_DURATION
+
+
 def calculate_quote(db: Session, quote_data: RentalQuoteCreate) -> RentalQuoteResponse | None:
     """
     Provjerava dostupnost oglasa i računa cijenu (dnevna cijena * broj dana + provizija).
@@ -64,9 +70,10 @@ def calculate_quote(db: Session, quote_data: RentalQuoteCreate) -> RentalQuoteRe
     if not listing:
         return None
 
-    days = (quote_data.end_date - quote_data.start_date).days
-    if days <= 0:
+    if not _is_valid_duration(quote_data.start_date, quote_data.end_date):
         return None
+
+    days = (quote_data.end_date - quote_data.start_date).days
 
     if not _is_available(db, listing.id, quote_data.start_date, quote_data.end_date):
         return None
@@ -103,7 +110,7 @@ def create_booking(
     if not listing or listing.owner_id == renter_id:
         return None
 
-    if (booking_data.end_date - booking_data.start_date).days <= 0:
+    if not _is_valid_duration(booking_data.start_date, booking_data.end_date):
         return None
 
     if not _is_available(db, listing.id, booking_data.start_date, booking_data.end_date):
@@ -146,6 +153,9 @@ def accept_request(db: Session, request_id: int, owner_id: str) -> Rental | None
     if not listing or listing.owner_id != owner_id:
         return None
 
+    if not _is_valid_duration(request_row.start_date, request_row.end_date):
+        return None
+
     if not _is_available(db, listing.id, request_row.start_date, request_row.end_date):
         return None
 
@@ -164,7 +174,7 @@ def accept_request(db: Session, request_id: int, owner_id: str) -> Rental | None
         request_id=request_row.id,
         listing_id=listing.id,
         renter_id=request_row.renter_id,
-        status="confirmed",
+        status="payment_pending",
     )
     db.add(rental_row)
     db.flush()  # dohvaća rental_row.id za rental_terms
@@ -177,7 +187,7 @@ def accept_request(db: Session, request_id: int, owner_id: str) -> Rental | None
             total_amount_cents=total_cents,
         )
     )
-    request_row.status = "accepted"
+    request_row.status = "payment_pending"
     db.commit()
     db.refresh(rental_row)
 

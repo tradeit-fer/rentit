@@ -55,6 +55,19 @@ async function prepareListingImage(file) {
 }
 
 document.addEventListener("click", async (event) => {
+  const saveCardButton = event.target.closest("#save-payment-card");
+  if (saveCardButton) {
+    saveCardButton.disabled = true;
+    try {
+      const session = await paymentService.startCardSetup(saveCardButton.dataset.listingId);
+      window.location.assign(session.url);
+    } catch (error) {
+      showToast(error.message);
+      saveCardButton.disabled = false;
+    }
+    return;
+  }
+
   // The skip link moves focus without changing the hash route.
   if (event.target.closest(".skip-link")) {
     event.preventDefault();

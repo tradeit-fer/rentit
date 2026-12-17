@@ -14,6 +14,7 @@ from src.schemas.rentals import (
 )
 
 from src.services import rental_service
+from src.services import payment_service
 from src.services.session_service import get_current_user, verify_csrf
 
 # ruter za rezervacije i najam
@@ -100,7 +101,19 @@ def accept_rental_request(
                 "message": "Zahtjev nije pronađen, više nije dostupan ili niste vlasnik oglasa.",
             },
         )
-    return rental
+    payment_result = payment_service.authorize_rental_deposit(
+        db=db, rental=rental, actor_id=current_user.id
+    )
+    return {
+        "id": rental.id,
+        "request_id": rental.request_id,
+        "listing_id": rental.listing_id,
+        "renter_id": rental.renter_id,
+        "status": rental.status,
+        "deposit_authorization_status": payment_result["status"],
+        "authorization_expires_at": payment_result["authorization_expires_at"],
+        "terms": rental.terms,
+    }
 
 # POST /api/v2/rentals/{rental_id}/handover - primopredaja
 @router.post(

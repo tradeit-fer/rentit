@@ -161,6 +161,7 @@ function renderCurrentRoute() {
   if (base === "product" || base === "booking") {
     if (!(base === "product" && id?.startsWith("api-"))) updateBookingPrice();
   }
+  if (base === "booking") paymentService.refreshBookingCardStatus();
   if (base === "explore" || base === "explore-map") {
     const key = JSON.stringify(getPublicListingApiFilters());
     const enteringExplore = !previousRoute.startsWith("explore");

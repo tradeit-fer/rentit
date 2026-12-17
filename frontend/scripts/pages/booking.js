@@ -12,7 +12,8 @@
 function renderBookingPage(id) {
   const p = findListing(id),
     b = appState.booking?.product === p.id ? appState.booking : null;
-  const days = b?.days || 3;
+  const days = b?.days || 1,
+    setupResult = new URLSearchParams(location.search).get("payment_setup");
   return renderPublicLayout(
     /* HTML */ `<div class="breadcrumbs">
         <a href="#/product/${p.id}">Listing</a>${renderIcon("chevron")}<span>Booking</span>
@@ -51,9 +52,16 @@ function renderBookingPage(id) {
                 <h3>Payment method</h3>
                 ${renderIcon("lock")}
               </div>
-              <label class="check-label">
-                <input type="radio" checked name="pay-method" />Visa •••• 4242</label
-              >
+              <p id="payment-card-status" class="small mt12" role="status" aria-live="polite">
+                ${setupResult === "success"
+                  ? "Stripe checkout completed. Confirming your saved card…"
+                  : setupResult === "cancelled"
+                    ? "Card setup was cancelled. You can try again when ready."
+                    : "Save a test card with Stripe before the owner can authorize the refundable deposit."}
+              </p>
+              <button type="button" class="btn light mt12" id="save-payment-card" data-listing-id="${p.id}">
+                Save card securely with Stripe
+              </button>
             </div>
             <div class="card">
               <h3>Clear expectations from the start.</h3>

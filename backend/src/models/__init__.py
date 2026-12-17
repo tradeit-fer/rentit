@@ -10,6 +10,7 @@ from src.models.rental_terms import RentalTerms
 from src.models.reviews import Review
 from src.models.auth_sessions import AuthSession
 from src.models.listing_moderation import ListingModeration
+from src.models.payments import Payment, PaymentCustomer, PaymentEvent, PaymentWebhookEvent
 
 __all__ = [
     "User",
@@ -23,5 +24,9 @@ __all__ = [
     "RentalTerms",
     "Review",
     "AuthSession",
-    "ListingModeration"
+    "ListingModeration",
+    "Payment",
+    "PaymentEvent",
+    "PaymentCustomer",
+    "PaymentWebhookEvent",
 ]

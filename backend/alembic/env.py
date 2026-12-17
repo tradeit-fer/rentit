@@ -18,6 +18,7 @@ from src.models.reviews import Review
 from src.models.user_profiles import UserProfile
 from src.models.auth_sessions import AuthSession
 from src.models.listing_moderation import ListingModeration
+from src.models.payments import Payment, PaymentCustomer, PaymentEvent, PaymentWebhookEvent
 
 target_metadata = Base.metadata
 

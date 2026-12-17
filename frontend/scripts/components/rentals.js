@@ -54,7 +54,7 @@ function parseDateInput(value) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function renderDateFields(start = "2026-10-16", end = "2026-10-19") {
+function renderDateFields(start = "2026-10-16", end = "2026-10-17") {
   return /* HTML */ `<div class="date-grid mt20">
       <div class="field">
         <label for="date-start">Pickup</label>
@@ -67,7 +67,7 @@ function renderDateFields(start = "2026-10-16", end = "2026-10-19") {
     </div>
     <p id="date-format-hint" class="small muted">Enter dates as day/month/year (DD/MM/YYYY).</p>
     <p id="date-error" class="small" style="color:#b2574a;display:none" role="alert">
-      The return date must be after the pickup date.
+      Choose a return date after pickup and within 24 hours.
     </p>`;
 }
 
@@ -196,8 +196,12 @@ function updateBookingPrice() {
   const days = startISO && endISO ? Math.round(
       (new Date(endISO + "T12:00:00") - new Date(startISO + "T12:00:00")) / 86400000,
     ) : NaN,
-    valid = Number.isFinite(days) && days > 0;
-  selectElement("#date-error").style.display = valid ? "none" : "block";
+    valid = Number.isFinite(days) && days > 0 && days <= 1,
+    error = selectElement("#date-error");
+  error.textContent = Number.isFinite(days) && days > 1
+    ? "Rentals can last a maximum of 24 hours."
+    : "Choose a return date after pickup.";
+  error.style.display = valid ? "none" : "block";
   const form = a.closest("form"),
     id = form.dataset.id || "camera",
     p = findListing(id);

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
 from pydantic import BaseModel, Field, computed_field
@@ -81,6 +81,8 @@ class RentalAcceptanceResponse(BaseModel):
     listing_id: int
     renter_id: str
     status: str
+    deposit_authorization_status: str
+    authorization_expires_at: Optional[datetime] = None
     terms: RentalTermsResponse
 
     model_config = {"from_attributes": True}

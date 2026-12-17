@@ -55,3 +55,10 @@ class Rental(Base):
     reviews: Mapped[list["Review"]] = relationship(
         back_populates="rental"
     )
+
+    payments: Mapped[list["Payment"]] = relationship(
+        back_populates="rental",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="Payment.id",
+    )

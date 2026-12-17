@@ -31,7 +31,7 @@ from src.schemas.rentals import (
     RentalBookingResponse,
     RentalQuoteCreate,
 )
-from src.services import rental_service
+from src.services import payment_service, rental_service
 from src.services.session_service import get_current_user, verify_csrf
 
 
@@ -59,7 +59,7 @@ def test_quote_response_matches_calculated_price_contract(db, listing):
         RentalQuoteCreate(
             listing_id=7,
             start_date=date(2027, 1, 10),
-            end_date=date(2027, 1, 13),
+            end_date=date(2027, 1, 11),
         ),
     )
 
@@ -67,14 +67,14 @@ def test_quote_response_matches_calculated_price_contract(db, listing):
     assert quote.model_dump() == {
         "listing_id": 7,
         "start_date": date(2027, 1, 10),
-        "end_date": date(2027, 1, 13),
-        "days": 3,
+        "end_date": date(2027, 1, 11),
+        "days": 1,
         "price_per_day_cents": 1200,
-        "rental_amount_cents": 3600,
-        "service_fee_cents": 360,
+        "rental_amount_cents": 1200,
+        "service_fee_cents": 120,
         "deposit_cents": 5000,
-        "total_cents": 3960,
-        "total_with_deposit_cents": 8960,
+        "total_cents": 1320,
+        "total_with_deposit_cents": 6320,
         "currency": "EUR",
     }
 
@@ -88,7 +88,7 @@ def test_quote_is_unavailable_when_dates_are_already_blocked(db, listing):
         RentalQuoteCreate(
             listing_id=7,
             start_date=date(2027, 1, 10),
-            end_date=date(2027, 1, 13),
+            end_date=date(2027, 1, 11),
         ),
     )
 
@@ -97,7 +97,11 @@ def test_quote_is_unavailable_when_dates_are_already_blocked(db, listing):
 
 @pytest.mark.parametrize(
     "start_date,end_date",
-    [(date(2027, 1, 13), date(2027, 1, 13)), (date(2027, 1, 14), date(2027, 1, 13))],
+    [
+        (date(2027, 1, 13), date(2027, 1, 13)),
+        (date(2027, 1, 14), date(2027, 1, 13)),
+        (date(2027, 1, 10), date(2027, 1, 12)),
+    ],
 )
 def test_quote_rejects_empty_or_negative_date_ranges(db, listing, start_date, end_date):
     db.get.return_value = listing
@@ -120,7 +124,7 @@ def test_booking_request_saves_dates_message_terms_and_price_snapshot(
     payload = RentalBookingCreate(
         listing_id=7,
         start_date=date(2027, 1, 10),
-        end_date=date(2027, 1, 13),
+        end_date=date(2027, 1, 11),
         message_to_owner="Pickup after 10?",
         accepted_terms_version="v1.0",
     )
@@ -129,16 +133,16 @@ def test_booking_request_saves_dates_message_terms_and_price_snapshot(
 
     assert isinstance(request, RentalRequest)
     assert request.start_date == datetime(2027, 1, 10, tzinfo=timezone.utc)
-    assert request.end_date == datetime(2027, 1, 13, tzinfo=timezone.utc)
+    assert request.end_date == datetime(2027, 1, 11, tzinfo=timezone.utc)
     assert request.message_to_owner == "Pickup after 10?"
     assert request.accepted_terms_version == "v1.0"
-    assert request.rental_amount_cents == 3600
-    assert request.service_fee_cents == 360
+    assert request.rental_amount_cents == 1200
+    assert request.service_fee_cents == 120
     assert request.deposit_cents == 5000
 
     response = RentalBookingResponse.model_validate(request)
-    assert response.total_cents == 3960
-    assert response.total_with_deposit_cents == 8960
+    assert response.total_cents == 1320
+    assert response.total_with_deposit_cents == 6320
 
 
 def test_owner_acceptance_uses_booking_price_snapshot(db, listing, monkeypatch):
@@ -147,10 +151,10 @@ def test_owner_acceptance_uses_booking_price_snapshot(db, listing, monkeypatch):
         listing_id=7,
         renter_id="renter-1",
         start_date=datetime(2027, 1, 10, tzinfo=timezone.utc),
-        end_date=datetime(2027, 1, 13, tzinfo=timezone.utc),
+        end_date=datetime(2027, 1, 11, tzinfo=timezone.utc),
         status="pending",
-        rental_amount_cents=3600,
-        service_fee_cents=360,
+        rental_amount_cents=1200,
+        service_fee_cents=120,
         deposit_cents=5000,
     )
     listing.price_cents = 9900  # cijena je promijenjena nakon slanja zahtjeva
@@ -161,13 +165,34 @@ def test_owner_acceptance_uses_booking_price_snapshot(db, listing, monkeypatch):
     rental = rental_service.accept_request(db, request_id=11, owner_id="owner-1")
 
     assert isinstance(rental, Rental)
-    assert rental.status == "confirmed"
+    assert rental.status == "payment_pending"
     terms = db.add.call_args_list[-1].args[0]
     assert isinstance(terms, RentalTerms)
-    assert terms.rental_amount_cents == 3600
-    assert terms.platform_fee_cents == 360
-    assert terms.total_amount_cents == 3960
-    assert request.status == "accepted"
+    assert terms.rental_amount_cents == 1200
+    assert terms.platform_fee_cents == 120
+    assert terms.total_amount_cents == 1320
+    assert request.status == "payment_pending"
+
+
+def test_owner_acceptance_rejects_request_over_24_hours(db, listing, monkeypatch):
+    request = RentalRequest(
+        id=11,
+        listing_id=7,
+        renter_id="renter-1",
+        start_date=datetime(2027, 1, 10, tzinfo=timezone.utc),
+        end_date=datetime(2027, 1, 12, tzinfo=timezone.utc),
+        status="pending",
+        rental_amount_cents=2400,
+        service_fee_cents=240,
+        deposit_cents=5000,
+    )
+    db.get.side_effect = [request, listing]
+
+    rental = rental_service.accept_request(db, request_id=11, owner_id="owner-1")
+
+    assert rental is None
+    db.add.assert_not_called()
+    db.commit.assert_not_called()
 
 
 def test_booking_rejects_owner_booking(db, listing, monkeypatch):
@@ -176,7 +201,7 @@ def test_booking_rejects_owner_booking(db, listing, monkeypatch):
     payload = RentalBookingCreate(
         listing_id=7,
         start_date=date(2027, 1, 10),
-        end_date=date(2027, 1, 13),
+        end_date=date(2027, 1, 11),
         accepted_terms_version="v1.0",
     )
 
@@ -192,7 +217,7 @@ def test_booking_rechecks_availability_before_saving(db, listing, monkeypatch):
     payload = RentalBookingCreate(
         listing_id=7,
         start_date=date(2027, 1, 10),
-        end_date=date(2027, 1, 13),
+        end_date=date(2027, 1, 11),
         accepted_terms_version="v1.0",
     )
 
@@ -200,6 +225,22 @@ def test_booking_rechecks_availability_before_saving(db, listing, monkeypatch):
 
     assert request is None
     db.add.assert_not_called()
+
+
+def test_booking_rejects_duration_over_24_hours(db, listing, monkeypatch):
+    db.get.return_value = listing
+    payload = RentalBookingCreate(
+        listing_id=7,
+        start_date=date(2027, 1, 10),
+        end_date=date(2027, 1, 12),
+        accepted_terms_version="v1.0",
+    )
+
+    request = rental_service.create_booking(db, payload, renter_id="renter-1")
+
+    assert request is None
+    db.add.assert_not_called()
+    db.scalar.assert_not_called()
 
 
 def test_quote_booking_and_acceptance_database_flow_uses_saved_price_snapshot():
@@ -245,19 +286,19 @@ def test_quote_booking_and_acceptance_database_flow_uses_saved_price_snapshot():
                 RentalQuoteCreate(
                     listing_id=item.id,
                     start_date=date(2027, 1, 10),
-                    end_date=date(2027, 1, 13),
+                    end_date=date(2027, 1, 11),
                 ),
             )
             assert quote is not None
-            assert quote.total_cents == 3960
-            assert quote.total_with_deposit_cents == 8960
+            assert quote.total_cents == 1320
+            assert quote.total_with_deposit_cents == 6320
 
             request = rental_service.create_booking(
                 session,
                 RentalBookingCreate(
                     listing_id=item.id,
                     start_date=date(2027, 1, 10),
-                    end_date=date(2027, 1, 13),
+                    end_date=date(2027, 1, 11),
                     message_to_owner="Pickup after 10?",
                     accepted_terms_version="v1.0",
                 ),
@@ -265,7 +306,7 @@ def test_quote_booking_and_acceptance_database_flow_uses_saved_price_snapshot():
             )
             assert request is not None
             assert request.status == "pending"
-            assert RentalBookingResponse.model_validate(request).total_cents == 3960
+            assert RentalBookingResponse.model_validate(request).total_cents == 1320
 
             item.price_cents = 9900
             session.commit()
@@ -274,12 +315,12 @@ def test_quote_booking_and_acceptance_database_flow_uses_saved_price_snapshot():
             )
 
             assert rental is not None
-            assert rental.status == "confirmed"
+            assert rental.status == "payment_pending"
             assert rental.terms is not None
-            assert rental.terms.rental_amount_cents == 3600
-            assert rental.terms.platform_fee_cents == 360
-            assert rental.terms.total_amount_cents == 3960
-            assert request.status == "accepted"
+            assert rental.terms.rental_amount_cents == 1200
+            assert rental.terms.platform_fee_cents == 120
+            assert rental.terms.total_amount_cents == 1320
+            assert request.status == "payment_pending"
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
@@ -316,6 +357,10 @@ def test_accept_request_endpoint_returns_confirmed_rental(
     )
     accept = MagicMock(return_value=accepted_rental)
     monkeypatch.setattr(rental_service, "accept_request", accept)
+    authorize = MagicMock(
+        return_value={"status": "authorized", "authorization_expires_at": None}
+    )
+    monkeypatch.setattr(payment_service, "authorize_rental_deposit", authorize)
 
     response = client.post(
         "/api/v2/rentals/requests/11/accept",
@@ -329,6 +374,8 @@ def test_accept_request_endpoint_returns_confirmed_rental(
         "listing_id": 7,
         "renter_id": "renter-1",
         "status": "confirmed",
+        "deposit_authorization_status": "authorized",
+        "authorization_expires_at": None,
         "terms": {
             "rental_amount_cents": 3600,
             "platform_fee_cents": 360,

@@ -162,7 +162,7 @@ test("Explore sends search, category, price and sorting to Listings API", async 
   }
 });
 
-test("booking rejects reversed dates and calculates the configured platform fee", () => {
+test("booking enforces the 24-hour limit and calculates the configured platform fee", () => {
   const a = createApp();
   try {
     a.route("product/camera");
@@ -175,17 +175,34 @@ test("booking rejects reversed dates and calculates the configured platform fee"
     a.submit("#product-booking-form");
     assert.equal(a.w.location.hash, "#/product/camera");
     assert.equal(a.evaluate("updateBookingPrice()"), null);
-    a.field("#date-end", "2026-11-23");
+    a.field("#date-end", "2026-11-22");
+    a.submit("#product-booking-form");
+    assert.equal(a.w.location.hash, "#/product/camera");
+    assert.match(a.d.querySelector("#date-error").textContent, /maximum of 24 hours/);
+    a.field("#date-end", "2026-11-21");
     a.submit("#product-booking-form");
     assert.equal(a.w.location.hash, "#/booking/camera");
     a.route("booking/camera");
     const result = a.evaluate("updateBookingPrice()");
-    assert.equal(result.days, 3);
-    assert.equal(result.total, 82.5);
-    assert.equal(result.fee, 7.5);
+    assert.equal(result.days, 1);
+    assert.equal(result.total, 27.5);
+    assert.equal(result.fee, 2.5);
     a.field('[name="terms"]', true);
     a.submit("#checkout-form");
     assert.equal(a.w.location.hash, "#/booking-success");
+  } finally {
+    a.close();
+  }
+});
+
+test("booking offers Stripe-hosted card setup without showing a fake saved card", () => {
+  const a = createApp();
+  try {
+    a.route("booking/camera");
+    assert.match(a.d.querySelector("#payment-card-status").textContent, /Save a test card with Stripe/);
+    assert.equal(a.d.querySelector("#save-payment-card").dataset.listingId, "camera");
+    assert.equal(a.d.querySelector('input[name="pay-method"]'), null);
+    assert.doesNotMatch(a.d.querySelector("#app").textContent, /Visa •••• 4242/);
   } finally {
     a.close();
   }
