@@ -165,7 +165,12 @@ function renderPublicListingDetails(encodedId) {
             <p><strong>${formatCurrency(Number(p.price_per_day || 0) / 100)}</strong> / day</p>
             <p>Deposit: ${formatCurrency(Number(p.deposit || 0) / 100)}</p>
             <p>${p.is_available ? "Available" : "Currently unavailable"}</p>
-            <p class="muted">Online booking for these listings is not yet available.</p>
+            ${isOwnListing(p) ? `<div class="booking-notice" role="status">This listing belongs to you, so you cannot book it. You can manage it in <a href="#/listings">My listings</a>.</div>` : p.is_available ? `<form id="product-booking-form" data-id="api-${escapeHtml(String(p.id))}" data-api-listing-id="${escapeHtml(String(p.id))}" class="card price-card mt20">
+              ${renderDateFields()}
+              <div id="costs">${renderPriceBreakdown({ price: Number(p.price_per_day || 0) / 100, deposit: Number(p.deposit || 0) / 100 })}</div>
+              <button class="btn wide mt20" type="submit">Choose your dates ${renderIcon("arrow")}</button>
+              <p class="state-line">The owner confirms your request.</p>
+            </form>` : ""}
           </div>`;
   return renderPublicLayout(`<div class="breadcrumbs"><a href="#/explore">Explore</a></div>${content}`);
 }

@@ -34,12 +34,14 @@ const paymentService = {
     if (!status || !button) return;
     try {
       const result = await this.getCardStatus();
+      appState.hasSavedPaymentCard = result.has_saved_card === true;
       if (result.has_saved_card) {
         status.textContent = "A card is saved securely with Stripe for the refundable deposit.";
         button.textContent = "Update saved card";
         button.dataset.hasSavedCard = "true";
       }
     } catch {
+      appState.hasSavedPaymentCard = false;
       // The form remains usable in local demo mode while the API is unavailable.
     }
   },

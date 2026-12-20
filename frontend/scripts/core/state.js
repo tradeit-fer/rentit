@@ -24,6 +24,7 @@ const appState = {
   categoryCounts: null,
   publicListingsStatus: "idle",
   publicListingsError: "",
+  bookingListingError: "",
   ownListings: [], // Loaded from the API, never from browser storage.
   ownListingsStatus: "idle",
   ownListingsError: "",
@@ -31,6 +32,7 @@ const appState = {
   profile: { first: "", last: "", email: "", phone: "", city: "", bio: "", display_name: "", avatar_key: "" },
   auth: { status: "loading", user: null },
   booking: storedState.booking || null,
+  hasSavedPaymentCard: false,
   tickets: storedState.tickets || [],
   reviews: storedState.reviews || [],
   query: "",
@@ -43,7 +45,11 @@ const appState = {
   searchStart: "",
   searchEnd: "",
   map: false,
-  rentalsTab: "active",
+  rentalsTab: "requests",
+  rentalRequests: [],
+  ownerRentalRequests: [],
+  rentalRequestsStatus: "idle",
+  rentalRequestsError: "",
   listingStep: 0,
   listing: {
     title: "",
@@ -108,6 +114,8 @@ function getInitials(name) {
 }
 
 const isSignedIn = () => appState.auth.status === "authenticated";
+const isOwnListing = (listing) => isSignedIn() && listing?.owner?.id != null &&
+  String(listing.owner.id) === String(appState.auth.user?.id);
 const isAdmin = () => isSignedIn() && appState.auth.user.role === "admin";
 const getFirstName = () => appState.profile.first;
 const getFullName = () =>
@@ -118,6 +126,7 @@ const getFullName = () =>
  * Optional fields may be absent because the backend excludes null values.
  */
 function setSignedInUser(user) {
+  resetRentalRequests();
   appState.ownListings = [];
   appState.ownListingsStatus = "idle";
   appState.ownListingsError = "";
@@ -145,6 +154,7 @@ function setSignedInUser(user) {
 
 /** Forget the signed-in member (no session, or after logout). */
 function setSignedOut() {
+  resetRentalRequests();
   appState.ownListings = [];
   appState.ownListingsStatus = "idle";
   appState.ownListingsError = "";
@@ -153,6 +163,14 @@ function setSignedOut() {
   appState.pendingListingsError = "";
   appState.auth = { status: "anonymous", user: null };
   appState.profile = { first: "", last: "", email: "", phone: "", city: "", bio: "", display_name: "", avatar_key: "" };
+}
+
+function resetRentalRequests() {
+  appState.rentalRequests = [];
+  appState.ownerRentalRequests = [];
+  appState.rentalRequestsStatus = "idle";
+  appState.rentalRequestsError = "";
+  appState.rentalsTab = "requests";
 }
 
 const findListing = (id) => sampleListings.find((p) => p.id === id) || sampleListings[0];

@@ -8,12 +8,19 @@
  * show toast
  * @param {*} message See docs/ARCHITECTURE.md for data flow and page variants.
  */
-function showToast(message) {
+function showToast(message, type = "success", source = "") {
   const el = selectElement("#toast");
   el.textContent = message;
+  el.dataset.source = source;
+  el.classList.toggle("toast-error", type === "error");
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 3800);
+  toastTimer = setTimeout(() => el.classList.remove("show"), type === "error" ? 6000 : 3800);
+}
+
+function clearToastFrom(source) {
+  const el = selectElement("#toast");
+  if (el.dataset.source === source) el.classList.remove("show");
 }
 
 /**

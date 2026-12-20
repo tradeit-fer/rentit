@@ -22,6 +22,14 @@ const listingService = {
       if (batch.length < limit) return results;
     }
   },
+  async getPublicListing(listingId) {
+    const response = await fetch(`${API_URL}/api/v2/listings/${encodeURIComponent(listingId)}`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error(`Could not load listing (${response.status}).`);
+    return response.json();
+  },
   // The public endpoint is paginated and has no owner filter. Fetch every page
   // before selecting the signed-in user's listings.
   async getMyListings(ownerId) {

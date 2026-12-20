@@ -7,6 +7,8 @@
 let currentRoute = "",
   publicListingsRequestKey = "",
   publicListingsRequestId = 0,
+  bookingListingRequestKey = "",
+  ownListingNoticeRoute = "",
   lastModalFocus = null,
   toastTimer;
 
@@ -29,6 +31,11 @@ function navigateTo(route) {
 function renderCurrentRoute() {
   const previousRoute = currentRoute;
   currentRoute = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  if (previousRoute !== currentRoute) {
+    bookingListingRequestKey = "";
+    ownListingNoticeRoute = "";
+    appState.bookingListingError = "";
+  }
   closeModal();
   const [base, id] = currentRoute.split("/");
   let html;
@@ -145,6 +152,14 @@ function renderCurrentRoute() {
       );
   }
   selectElement("#app").innerHTML = html;
+  const listingId = base === "product" && id?.startsWith("api-") ? id.slice(4)
+    : base === "booking" && (id?.startsWith("api-") || /^\d+$/.test(id || ""))
+      ? id.replace(/^api-/, "") : null;
+  const viewedListing = listingId && appState.publicListings.find((item) => String(item.id) === listingId);
+  if (isOwnListing(viewedListing) && ownListingNoticeRoute !== currentRoute) {
+    ownListingNoticeRoute = currentRoute;
+    showToast("This is your listing, so you cannot book it. Manage it in My listings.", "error", "own-listing");
+  }
   document.title =
     (base
       ? ({
@@ -162,6 +177,9 @@ function renderCurrentRoute() {
     if (!(base === "product" && id?.startsWith("api-"))) updateBookingPrice();
   }
   if (base === "booking") paymentService.refreshBookingCardStatus();
+  if (base === "booking" && (id?.startsWith("api-") || /^\d+$/.test(id || ""))) {
+    loadBookingListing(id);
+  }
   if (base === "explore" || base === "explore-map") {
     const key = JSON.stringify(getPublicListingApiFilters());
     const enteringExplore = !previousRoute.startsWith("explore");
@@ -174,6 +192,10 @@ function renderCurrentRoute() {
   }
   if (base === "listings" && isSignedIn() && appState.ownListingsStatus === "idle") {
     loadMyListings();
+  }
+  if (base === "rentals" && isSignedIn() &&
+      (previousRoute !== currentRoute || appState.rentalRequestsStatus === "idle")) {
+    loadRentalRequests();
   }
   if (
     currentRoute === "admin/listings" &&
@@ -188,7 +210,46 @@ function renderCurrentRoute() {
   }
 }
 
+async function loadRentalRequests() {
+  const auth = appState.auth;
+  appState.rentalRequestsStatus = "loading";
+  appState.rentalRequestsError = "";
+  if (currentRoute === "rentals") renderCurrentRoute();
+  try {
+    const [requests, owned] = await Promise.all([
+      rentalService.getRequests("renter"),
+      rentalService.getRequests("owner"),
+    ]);
+    if (appState.auth !== auth) return;
+    appState.rentalRequests = requests;
+    appState.ownerRentalRequests = owned;
+    appState.rentalRequestsStatus = "loaded";
+  } catch (error) {
+    if (appState.auth !== auth) return;
+    appState.rentalRequestsStatus = "error";
+    appState.rentalRequestsError = error.message || "Could not load rental requests.";
+  }
+  if (currentRoute === "rentals") renderCurrentRoute();
+}
+
 /** Fetch real listings once per visit/session; re-render only while on this route. */
+async function loadBookingListing(routeId) {
+  const listingId = routeId.startsWith("api-") ? routeId.slice(4) : routeId;
+  if (appState.publicListings.some((item) => String(item.id) === String(listingId))) return;
+  if (bookingListingRequestKey === routeId) return;
+  bookingListingRequestKey = routeId;
+  appState.bookingListingError = "";
+  try {
+    const listing = await listingService.getPublicListing(listingId);
+    if (!currentRoute.startsWith("booking/") || currentRoute.split("/")[1] !== routeId) return;
+    appState.publicListings = [...appState.publicListings.filter((item) => String(item.id) !== String(listing.id)), listing];
+  } catch (error) {
+    if (!currentRoute.startsWith("booking/") || currentRoute.split("/")[1] !== routeId) return;
+    appState.bookingListingError = error.message || "Could not load listing.";
+  }
+  if (currentRoute.startsWith("booking/") && currentRoute.split("/")[1] === routeId) renderCurrentRoute();
+}
+
 async function loadMyListings() {
   const ownerId = appState.auth.user?.id;
   if (!ownerId || appState.ownListingsStatus !== "idle") return;

@@ -2449,8 +2449,8 @@ td .thumb {
   background: #203f35;
   color: #fff;
   padding: 13px 21px;
-  border-radius: 10px;
-  font-size: 12px;
+  border-radius: 16px;
+  font-size: 14px;
   opacity: 0;
   pointer-events: none;
   transition: 0.25s;
@@ -2462,6 +2462,18 @@ td .thumb {
 #toast.show {
   transform: translate(-50%, 0);
   opacity: 1;
+}
+#toast.toast-error {
+  background: #f9deda;
+  color: #442b28;
+  box-shadow: 0 8px 30px #63362b25;
+}
+.booking-notice {
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: #f9deda;
+  color: #442b28;
+  margin: 16px 0;
 }
 .skip-link {
   position: absolute;

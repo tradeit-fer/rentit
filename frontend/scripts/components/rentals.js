@@ -10,7 +10,7 @@
  * @param {*} days See docs/ARCHITECTURE.md for data flow and page variants.
  * @returns {string} HTML for this view.
  */
-function renderPriceBreakdown(p, days = 3) {
+function renderPriceBreakdown(p, days = 1) {
   const sum = p.price * days,
     fee = Math.round(sum * APP_CONFIG.platformFeeRate * 100) / 100;
   return /* HTML */ `<div class="cost-row">
@@ -54,7 +54,15 @@ function parseDateInput(value) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function renderDateFields(start = "2026-10-16", end = "2026-10-17") {
+function renderDateFields(start, end) {
+  const localISODate = (offsetDays) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() + offsetDays);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  start ||= localISODate(1);
+  end ||= localISODate(2);
   return /* HTML */ `<div class="date-grid mt20">
       <div class="field">
         <label for="date-start">Pickup</label>
@@ -65,8 +73,8 @@ function renderDateFields(start = "2026-10-16", end = "2026-10-17") {
         <input name="end" type="text" id="date-end" value="${formatDateForInput(end)}" placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off" aria-describedby="date-format-hint" required />
       </div>
     </div>
-    <p id="date-format-hint" class="small muted">Enter dates as day/month/year (DD/MM/YYYY).</p>
-    <p id="date-error" class="small" style="color:#b2574a;display:none" role="alert">
+      <p id="date-format-hint" class="small muted">Rentals are limited to 24 hours. Enter dates as day/month/year (DD/MM/YYYY).</p>
+    <p id="date-error" hidden>
       Choose a return date after pickup and within 24 hours.
     </p>`;
 }
@@ -188,23 +196,35 @@ function renderPhotoUploadSlots(key, count = 3) {
 /**
  * update booking price
  */
-function updateBookingPrice() {
+function updateBookingPrice({ notify = false } = {}) {
   const a = selectElement("#date-start"),
     b = selectElement("#date-end");
   if (!a || !b) return null;
   const startISO = parseDateInput(a.value), endISO = parseDateInput(b.value);
-  const days = startISO && endISO ? Math.round(
-      (new Date(endISO + "T12:00:00") - new Date(startISO + "T12:00:00")) / 86400000,
-    ) : NaN,
-    valid = Number.isFinite(days) && days > 0 && days <= 1,
-    error = selectElement("#date-error");
-  error.textContent = Number.isFinite(days) && days > 1
-    ? "Rentals can last a maximum of 24 hours."
-    : "Choose a return date after pickup.";
-  error.style.display = valid ? "none" : "block";
+  const days = startISO && endISO
+    ? (Date.parse(endISO + "T00:00:00Z") - Date.parse(startISO + "T00:00:00Z")) / 86400000
+    : NaN;
+  const valid = Number.isFinite(days) && days > 0 && days <= 1;
+  const message = !Number.isFinite(days)
+    ? "Enter valid pickup and return dates in DD/MM/YYYY format."
+    : days <= 0
+      ? "The return date must be after the pickup date."
+      : "Rentals can last a maximum of 24 hours. Choose a return date one day after pickup.";
+  selectElement("#date-error").textContent = valid ? "" : message;
+  if (valid) clearToastFrom("booking-dates");
+  else if (notify) showToast(message, "error", "booking-dates");
   const form = a.closest("form"),
     id = form.dataset.id || "camera",
-    p = findListing(id);
+    apiListingId = form.dataset.apiListingId,
+    apiListing = apiListingId && appState.publicListings.find((item) => String(item.id) === String(apiListingId)),
+    p = apiListing
+      ? {
+          id,
+          apiListingId: Number(apiListing.id),
+          price: Number(apiListing.price_per_day || 0) / 100,
+          deposit: Number(apiListing.deposit || 0) / 100,
+        }
+      : findListing(id);
   if (valid) {
     const subtotal = days * p.price,
       fee = Math.round(subtotal * APP_CONFIG.platformFeeRate * 100) / 100;
@@ -212,6 +232,7 @@ function updateBookingPrice() {
     if (old) old.innerHTML = renderPriceBreakdown(p, days);
     return {
       product: id,
+      ...(apiListing ? { apiListingId: Number(apiListing.id) } : {}),
       start: startISO,
       end: endISO,
       days,

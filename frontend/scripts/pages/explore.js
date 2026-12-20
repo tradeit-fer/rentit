@@ -152,7 +152,7 @@ function renderPublicListingCard(p) {
     </a></div>
     <div class="product-info"><div class="loc">${renderIcon("pin")}${location} · ${category}</div>
       <a href="#/product/api-${id}"><h3>${title}</h3></a>
-      <div class="product-meta"><span><b>${formatCurrency(Number(p.price_per_day || 0) / 100)}</b> <small>/ day</small></span></div>
+      <div class="product-meta"><span><b>${formatCurrency(Number(p.price_per_day || 0) / 100)}</b> <small>/ day</small></span>${isOwnListing(p) ? '<span class="badge">Your listing</span>' : ""}</div>
     </div>
   </article>`;
 }

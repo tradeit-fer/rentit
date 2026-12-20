@@ -62,7 +62,7 @@ document.addEventListener("click", async (event) => {
       const session = await paymentService.startCardSetup(saveCardButton.dataset.listingId);
       window.location.assign(session.url);
     } catch (error) {
-      showToast(error.message);
+      showToast(error instanceof TypeError ? "The backend could not be reached. Check that it is running and try again." : error.message, "error");
       saveCardButton.disabled = false;
     }
     return;
@@ -225,6 +225,9 @@ document.addEventListener("click", async (event) => {
     case "rental-tab":
       appState.rentalsTab = el.dataset.tab;
       renderCurrentRoute();
+      break;
+    case "retry-rental-requests":
+      loadRentalRequests();
       break;
     case "accept-rental":
       el.textContent = "Accepted";
@@ -651,9 +654,11 @@ document.addEventListener("submit", async (event) => {
       navigateTo("explore");
       break;
     case "product-booking-form": {
-      const b = updateBookingPrice();
-      if (!b) {
-        showToast("Choose a valid return date.");
+      const b = updateBookingPrice({ notify: true });
+      if (!b) break;
+      if (b.apiListingId && !isSignedIn()) {
+        showToast("Sign in to request this rental.", "error");
+        navigateTo("login");
         break;
       }
       appState.booking = b;
@@ -662,16 +667,42 @@ document.addEventListener("submit", async (event) => {
       break;
     }
     case "checkout-form": {
-      const b = updateBookingPrice();
-      if (!b) {
-        showToast("The return date must be after the pickup date.");
-        break;
-      }
+      const b = updateBookingPrice({ notify: true });
+      if (!b) break;
       if (!f.has("terms")) {
-        showToast("Confirm that you have reviewed the rental terms.");
+        showToast("Review the rental terms and tick the confirmation box before sending your request.", "error");
         break;
       }
-      appState.booking = { ...b, message: String(f.get("message") || "") };
+      const message = String(f.get("message") || "");
+      if (b.apiListingId) {
+        if (!isSignedIn()) {
+          showToast("Sign in to request this rental.", "error");
+          navigateTo("login");
+          break;
+        }
+        try {
+          const card = await paymentService.getCardStatus();
+          appState.hasSavedPaymentCard = card.has_saved_card === true;
+          if (!appState.hasSavedPaymentCard) {
+            showToast("Save a card with Stripe before sending your rental request.", "error");
+            break;
+          }
+          const request = await rentalService.createBooking({
+            listingId: b.apiListingId,
+            startDate: b.start,
+            endDate: b.end,
+            message,
+          });
+          appState.booking = { ...b, message, requestId: request.id, requestStatus: request.status };
+          appState.rentalsTab = "requests";
+          appState.rentalRequestsStatus = "idle";
+        } catch (error) {
+          showToast(error instanceof TypeError ? "The backend could not be reached. Check that it is running and try again." : error.message || "Could not send your rental request. Please try again.", "error");
+          break;
+        }
+      } else {
+        appState.booking = { ...b, message };
+      }
       saveLocalState();
       navigateTo("booking-success");
       break;
@@ -1039,7 +1070,7 @@ document.addEventListener("change", async (event) => {
     renderCurrentRoute();
   }
   if (el.id === "date-start" || el.id === "date-end") {
-    updateBookingPrice();
+    updateBookingPrice({ notify: true });
   }
   if (el.id === "ticket-priority") filterAdminRequests();
   if (el.dataset.upload && el.files?.[0]) {

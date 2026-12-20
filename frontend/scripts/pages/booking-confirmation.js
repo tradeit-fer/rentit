@@ -9,7 +9,16 @@
  * @returns {string} HTML for this view.
  */
 function renderBookingConfirmationPage() {
-  const p = findListing(appState.booking?.product || "camera");
+  const apiListing = appState.booking?.apiListingId && appState.publicListings.find((item) => String(item.id) === String(appState.booking.apiListingId));
+  const p = apiListing
+    ? {
+        name: apiListing.title || "Untitled listing",
+        img: apiListing.images?.find((image) => image.startsWith("data:image/jpeg;base64,")) || "assets/images/calculator.svg",
+        host: apiListing.owner?.name || "The owner",
+        location: apiListing.location || "Location not specified",
+      }
+    : findListing(appState.booking?.product || "camera");
+  const requestId = appState.booking?.requestId;
   return renderPublicLayout(
     /* HTML */ `<div class="wizard">
       <div class="empty success">
@@ -17,13 +26,13 @@ function renderBookingConfirmationPage() {
         <div class="eyebrow">REQUEST SAVED</div>
         <h1 class="mt12">Your next great plan is one step closer.</h1>
         <p>
-          ${p.host} will review your request. Track its status in My rentals and arrange the details
+          ${p.host} will review your request${requestId ? ` (request #${requestId})` : ""}. Track its status in My rentals and arrange the details
           in Messages.
         </p>
       </div>
       <div class="card" style="max-width:580px;margin:0 auto">
         <div class="listing-preview">
-          ${renderImage(p.img, p.name)}
+          ${apiListing ? `<img src="${escapeHtml(p.img)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : renderImage(p.img, p.name)}
           <div>
             <h3>${p.name}</h3>
             <p class="small mt12">

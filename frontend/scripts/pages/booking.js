@@ -10,13 +10,34 @@
  * @returns {string} HTML for this view.
  */
 function renderBookingPage(id) {
-  const p = findListing(id),
+  const apiListingId = id?.startsWith("api-") ? id.slice(4) : /^\d+$/.test(id || "") ? id : null;
+  const apiListing = apiListingId && appState.publicListings.find((item) => String(item.id) === decodeURIComponent(apiListingId));
+  if (apiListingId && !apiListing) {
+    const message = appState.bookingListingError || "Loading your listing…";
+    return renderPublicLayout(`<p role="${appState.bookingListingError ? "alert" : "status"}">${escapeHtml(message)}</p>`);
+  }
+  if (isOwnListing(apiListing)) {
+    return renderPublicLayout(`<div class="booking-notice" role="status">This listing belongs to you, so you cannot book it. You can manage it in <a href="#/listings">My listings</a>.</div>`);
+  }
+  const p = apiListing
+    ? {
+        id,
+        name: apiListing.title || "Untitled listing",
+        category: apiListing.category || "",
+        img: apiListing.images?.find((image) => image.startsWith("data:image/jpeg;base64,")) || "assets/images/calculator.svg",
+        rating: "—",
+        location: apiListing.location || "Location not specified",
+        price: Number(apiListing.price_per_day || 0) / 100,
+        deposit: Number(apiListing.deposit || 0) / 100,
+        host: apiListing.owner?.name || "The owner",
+      }
+    : findListing(id),
     b = appState.booking?.product === p.id ? appState.booking : null;
   const days = b?.days || 1,
     setupResult = new URLSearchParams(location.search).get("payment_setup");
   return renderPublicLayout(
     /* HTML */ `<div class="breadcrumbs">
-        <a href="#/product/${p.id}">Listing</a>${renderIcon("chevron")}<span>Booking</span>
+        <a href="#/product/${apiListing ? `api-${apiListing.id}` : p.id}">Listing</a>${renderIcon("chevron")}<span>Booking</span>
       </div>
       <div class="wizard">
         <div class="flow-strip">
@@ -25,7 +46,7 @@ function renderBookingPage(id) {
           >${renderIcon("chevron")}<span>03 Confirmation</span>
         </div>
         ${renderPageHeading("Your next plan is almost here.", "Check your rental details and send a request to the owner.")}
-        <form id="checkout-form" data-id="${p.id}" class="two-col">
+        <form id="checkout-form" data-id="${p.id}" ${apiListing ? `data-api-listing-id="${apiListing.id}"` : ""} class="two-col">
           <div class="stack">
             <div class="card">
               <h3>Your rental</h3>
@@ -59,7 +80,7 @@ function renderBookingPage(id) {
                     ? "Card setup was cancelled. You can try again when ready."
                     : "Save a test card with Stripe before the owner can authorize the refundable deposit."}
               </p>
-              <button type="button" class="btn light mt12" id="save-payment-card" data-listing-id="${p.id}">
+              <button type="button" class="btn light mt12" id="save-payment-card" data-listing-id="${apiListing ? `api-${apiListing.id}` : p.id}">
                 Save card securely with Stripe
               </button>
             </div>
@@ -75,7 +96,7 @@ function renderBookingPage(id) {
           </div>
           <aside class="card">
             <div class="listing-preview" style="padding:0;background:none">
-              ${renderImage(p.img, p.name)}
+              ${apiListing ? `<img src="${escapeHtml(p.img)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : renderImage(p.img, p.name)}
               <div>
                 <h3>${p.name}</h3>
                 <p class="small mt12">★ ${p.rating} · ${p.location}</p>

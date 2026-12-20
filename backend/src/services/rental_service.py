@@ -1,7 +1,7 @@
 from datetime import date, datetime, time, timedelta, timezone
 
 import sqlalchemy as sa
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from src.models.listings import Listing # oglas
 from src.models.rentals import Rental   # potvrđeni ili aktivni najam
@@ -13,10 +13,47 @@ from src.schemas.rentals import (
     RentalBookingCreate,    # ulazni podatci zahtjeva za najam
     RentalQuoteCreate,  # ulazni podatci za izračun cijene
     RentalQuoteResponse,    # oblik odgovora s izračunom
+    RentalRequestListItem,
 )
 
 PLATFORM_FEE_RATE = 0.10
 MAX_RENTAL_DURATION = timedelta(hours=24)
+
+
+def list_rental_requests(db: Session, user_id: str, perspective: str) -> list[RentalRequestListItem]:
+    """Return saved requests for the renter or the listing owner."""
+    stmt = (
+        sa.select(RentalRequest)
+        .join(Listing, Listing.id == RentalRequest.listing_id)
+        .options(
+            joinedload(RentalRequest.listing).joinedload(Listing.owner),
+            joinedload(RentalRequest.renter),
+            joinedload(RentalRequest.rental),
+        )
+        .order_by(RentalRequest.id.desc())
+    )
+    stmt = stmt.where(Listing.owner_id == user_id if perspective == "owner" else RentalRequest.renter_id == user_id)
+    items = []
+    for request in db.scalars(stmt).all():
+        listing = request.listing
+        total = None
+        if request.rental_amount_cents is not None and request.service_fee_cents is not None:
+            total = request.rental_amount_cents + request.service_fee_cents
+        items.append(RentalRequestListItem(
+            id=request.id,
+            rental_id=request.rental.id if request.rental else None,
+            listing_id=listing.id,
+            listing_title=listing.title,
+            listing_image=next(iter(listing.images or []), None),
+            owner_name=listing.owner.name,
+            renter_name=request.renter.name,
+            start_date=request.start_date.date(),
+            end_date=request.end_date.date(),
+            status=request.status,
+            rental_status=request.rental.status if request.rental else None,
+            total_cents=total,
+        ))
+    return items
 
 # Statusi najmova koji blokiraju termin
 BLOCKING_RENTAL_STATUSES = ("confirmed", "active")

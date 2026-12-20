@@ -307,6 +307,13 @@ def test_quote_booking_and_acceptance_database_flow_uses_saved_price_snapshot():
             assert request is not None
             assert request.status == "pending"
             assert RentalBookingResponse.model_validate(request).total_cents == 1320
+            renter_requests = rental_service.list_rental_requests(session, "renter-1", "renter")
+            owner_requests = rental_service.list_rental_requests(session, "owner-1", "owner")
+            assert [r.id for r in renter_requests] == [request.id]
+            assert [r.id for r in owner_requests] == [request.id]
+            assert renter_requests[0].listing_title == "Projector"
+            assert renter_requests[0].total_cents == 1320
+            assert rental_service.list_rental_requests(session, "other-user", "renter") == []
 
             item.price_cents = 9900
             session.commit()

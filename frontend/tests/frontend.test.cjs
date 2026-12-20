@@ -6,6 +6,31 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const root = path.resolve(__dirname, "..");
+
+test("My rentals loads saved requests from the API", async () => {
+  const saved = {
+    id: 12, listing_id: 7, listing_title: "Projector", owner_name: "Owner",
+    renter_name: "Renter", start_date: "2027-01-10", end_date: "2027-01-11",
+    status: "pending", total_cents: 1320,
+  };
+  const a = createApp(null, async (url) => {
+    if (String(url).includes("/api/v2/rentals/requests")) {
+      return { ok: true, json: async () => String(url).includes("perspective=renter") ? [saved] : [] };
+    }
+    return new Promise(() => {});
+  });
+  try {
+    a.evaluate('setSignedInUser({id:"renter-1",name:"Renter"})');
+    a.route("rentals");
+    for (let i = 0; i < 10 && a.evaluate("appState.rentalRequestsStatus") !== "loaded"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    assert.match(a.d.querySelector("main").textContent, /Projector/);
+    assert.match(a.d.querySelector("main").textContent, /Awaiting confirmation/);
+    a.click('[data-tab="active"]');
+    assert.doesNotMatch(a.d.querySelector("main").textContent, /Projector/);
+  } finally { a.close(); }
+});
 // `fetchImpl` stands in for the backend; by default the session check never answers.
 function createApp(saved, fetchImpl) {
   const errors = [];
@@ -160,6 +185,40 @@ test("Explore sends search, category, price and sorting to Listings API", async 
   } finally {
     a.close();
   }
+});
+
+test("Stripe return loads the requested listing after a page reload", async () => {
+  const listing = { id: 51, title: "Weekend camera", price_per_day: 2500, deposit: 15000, is_available: true };
+  const a = createApp(JSON.stringify({ booking: { product: "api-51", apiListingId: 51, start: "2027-01-10", end: "2027-01-11", days: 1 } }), async (url) => {
+    if (String(url).endsWith("/api/v2/listings/51")) return { ok: true, json: async () => listing };
+    if (String(url).includes("/api/v2/payments/card-status")) return { ok: true, json: async () => ({ has_saved_card: true }) };
+    return new Promise(() => {});
+  });
+  try {
+    a.route("booking/api-51");
+    for (let i = 0; i < 20 && !a.d.querySelector("#checkout-form"); i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(a.d.querySelector("#checkout-form").textContent, /Payment method/);
+    assert.match(a.d.querySelector("#app").textContent, /Weekend camera/);
+    assert.equal(a.d.querySelector("#save-payment-card").dataset.listingId, "api-51");
+    assert.equal(a.d.querySelector("#date-start").value, "10/01/2027");
+  } finally { a.close(); }
+});
+
+test("failed booking listing loads show an error without retrying repeatedly", async () => {
+  let requests = 0;
+  const a = createApp(null, async (url) => {
+    if (String(url).endsWith("/api/v2/listings/51")) {
+      requests++;
+      return { ok: false, status: 404 };
+    }
+    return new Promise(() => {});
+  });
+  try {
+    a.route("booking/api-51");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.match(a.d.querySelector('[role="alert"]').textContent, /Could not load listing/);
+    assert.equal(requests, 1);
+  } finally { a.close(); }
 });
 
 test("booking enforces the 24-hour limit and calculates the configured platform fee", () => {

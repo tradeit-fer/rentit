@@ -66,6 +66,21 @@ class RentalBookingResponse(BaseModel):
         return total + self.deposit_cents
 
 
+class RentalRequestListItem(BaseModel):
+    id: int
+    rental_id: int | None = None
+    listing_id: int
+    listing_title: str
+    listing_image: str | None = None
+    owner_name: str
+    renter_name: str
+    start_date: date
+    end_date: date
+    status: str
+    rental_status: str | None = None
+    total_cents: int | None = None
+
+
 class RentalTermsResponse(BaseModel):
     rental_amount_cents: int
     platform_fee_cents: int

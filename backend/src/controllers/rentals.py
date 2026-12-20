@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -9,6 +11,7 @@ from src.schemas.rentals import (
     RentalAcceptanceResponse,
     RentalBookingCreate,
     RentalBookingResponse,
+    RentalRequestListItem,
     RentalQuoteCreate,
     RentalQuoteResponse,
 )
@@ -19,6 +22,15 @@ from src.services.session_service import get_current_user, verify_csrf
 
 # ruter za rezervacije i najam
 router = APIRouter(prefix = "/api/v2/rentals", tags = ["Rentals"])
+
+
+@router.get("/requests", response_model=list[RentalRequestListItem])
+def get_rental_requests(
+    perspective: Literal["renter", "owner"] = "renter",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return rental_service.list_rental_requests(db, current_user.id, perspective)
 
 # POST /api/v2/rentals/quote - izračun cijene najma
 @router.post(
