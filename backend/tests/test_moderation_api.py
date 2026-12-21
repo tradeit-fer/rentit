@@ -363,9 +363,28 @@ def public_client(tmp_path, monkeypatch):
                     category_id=1,
                     price_cents=1500,
                     status=status,
-                    content_version=1
+                    content_version=2 if listing_id == 3 else 1
                 )
             )
+
+        db.flush()
+
+        db.add_all([
+            ListingModeration(
+                listing_id=3,
+                content_version=2,
+                status="rejected",
+                reason="Internal AI note",
+                reviewed_by=None
+            ),
+            ListingModeration(
+                listing_id=3,
+                content_version=1,
+                status="rejected",
+                reason="Previous version",
+                reviewed_by="admin_123"
+            )
+        ])
 
         db.commit()
 
@@ -394,6 +413,10 @@ def test_public_listings_only_active(public_client):
 
     assert len(listings) == 1
     assert listings[0]["id"] == 1
+
+    assert "rejection_reason" not in listings[0]
+
+    assert "rejection_reason" not in public_client.get("/api/v2/listings/1").json()
 
 @pytest.mark.parametrize(
     "listing_id, expected_status",
@@ -450,3 +473,68 @@ def test_review_changes_visibility(
 
     assert pending.status_code == 200
     assert pending.json() == []
+
+def test_rejection_reason_only_for_current_version_and_owner(
+    public_client, admin_session, monkeypatch
+):
+    path = "/api/v2/listings"
+    reason = "Fotografija ne odgovara opisu predmeta."
+
+    review = public_client.patch(
+        f"{path}/2/review",
+        headers={
+            "X-CSRF-Token": "test-csrf-token"
+        },
+        json={
+            "status": "rejected",
+            "reason": reason,
+            "content_version": 1
+        }
+    )
+
+    assert review.status_code == 200
+    assert "rejection_reason" not in review.json()
+
+    # Administrator nije vlasnik nijednog oglasa
+    other = public_client.get(
+        f"{path}/me?owner_id=user_123"
+    )
+
+    assert other.status_code == 200
+    assert other.json() == []
+
+    # Simulacija prijavljenog vlasnika oglasa
+    user = SimpleNamespace(
+        id="user_123",
+        role="user"
+    )
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_user,
+        lambda: user
+    )
+
+    response = public_client.get(f"{path}/me")
+
+    assert response.status_code == 200
+
+    listings = response.json()
+
+    assert len(listings) == 3
+
+    assert {
+        item["id"]: item["rejection_reason"]
+        for item in listings
+    } == {
+        1: None,
+        2: reason,
+        3: None
+    }
+
+    assert public_client.get(f"{path}/2").status_code == 404
+
+def test_my_listings_requires_login(public_client):
+    response = public_client.get("/api/v2/listings/me")
+
+    assert response.status_code == 401

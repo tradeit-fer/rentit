@@ -270,6 +270,92 @@ test("My listings loads authenticated user's listings", async () => {
   }
 });
 
+test("My listings refreshes on return and shows the rejection reason as plain text", async () => {
+  const reason = "Replace <img src=x> & update the category.";
+  let requests = 0;
+
+  const a = createApp(null, async (url) => {
+    if (!String(url).endsWith("/api/v2/listings/me")) {
+      return new Promise(() => {});
+    }
+
+    requests++;
+
+    const status = requests === 1 ? "pending_review" : "rejected";
+
+    return {
+      ok: true,
+      json: async () => [
+        {
+          id: 1,
+          title: "Camera",
+          status,
+          rejection_reason: reason
+        },
+        {
+          id: 2,
+          title: "Tripod",
+          status: "active",
+          rejection_reason: "Old reason"
+        },
+        {
+          id: 3,
+          title: "Lens",
+          status: "rejected",
+          rejection_reason: null
+        }
+      ]
+    };
+  });
+
+  try {
+    a.evaluate(
+      'setSignedInUser({id:"user-a",name:"Test User",email:"test@example.com"})'
+    );
+
+    a.route("listings");
+
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.match(
+      a.d.querySelector("#app").textContent,
+      /Pending review/
+    );
+
+    assert.equal(
+      a.d.querySelector(".listing-rejection-reason"),
+      null
+    );
+
+    a.route("dashboard");
+    a.route("listings");
+
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(requests, 2);
+
+    const notes = a.d.querySelectorAll(".listing-rejection-reason");
+
+    assert.equal(notes.length, 1);
+
+    assert.match(
+      notes[0].closest("tr").textContent,
+      /Camera/
+    );
+
+    assert.ok(notes[0].textContent.includes(reason));
+
+    assert.equal(notes[0].querySelector("img"), null);
+
+    assert.doesNotMatch(
+      a.d.querySelector("#app").textContent,
+      /Old reason/
+    );
+  } finally {
+    a.close();
+  }
+});
+
 test("messages treat typed HTML as text and persist it", () => {
   const a = createApp();
   try {
