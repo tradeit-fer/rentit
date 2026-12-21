@@ -12,7 +12,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from src.database import Base
 
@@ -83,6 +83,9 @@ class Listing(Base):
         nullable=False,
         server_default=func.current_timestamp(),
     )
+
+    # Razlog odbijanja koji se dohvaća samo za vlasnika oglasa
+    rejection_reason: Mapped[str | None] = query_expression()
 
     owner: Mapped["User"] = relationship(back_populates="listings")
     category: Mapped["Category | None"] = relationship(

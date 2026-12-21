@@ -1490,6 +1490,15 @@ td .thumb {
   font-size: 9px;
   color: #96a18e;
 }
+.listing-rejection-reason {
+  margin: 6px 0 0;
+  width: clamp(16ch, 22vw, 36ch);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .activity {
   padding: 18px 22px;
   border-bottom: 1px solid var(--line);

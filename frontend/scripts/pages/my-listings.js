@@ -1,6 +1,31 @@
 /** My listings — real, authenticated account listings from GET /api/v2/listings. */
 "use strict";
 
+function renderMyListingStatus(listing) {
+  switch (listing.status) {
+    case "active":
+      return renderBadge("Active");
+
+    case "pending_review":
+      return renderBadge("Pending review", "amber");
+
+    case "rejected": {
+      const badge = renderBadge("Rejected", "red");
+      const reason = listing.rejection_reason?.trim();
+
+      if (!reason) return badge;
+
+      return `${badge}
+        <p class="listing-rejection-reason">
+          <strong>Rejection reason</strong><br>${escapeHtml(reason)}
+        </p>`;
+    }
+
+    default:
+      return renderBadge("Unavailable", "gray");
+  }
+}
+
 function renderMyListingsPage() {
   const status = appState.ownListingsStatus;
   const listings = appState.ownListings;
@@ -12,16 +37,16 @@ function renderMyListingsPage() {
         ? `<p role="alert">${escapeHtml(appState.ownListingsError)}</p>`
         : !listings.length
           ? '<p class="muted">You have not published any listings yet.</p>'
-          : `<div class="table-scroll"><table>
+          : `<div class="table-scroll"><table class="my-listings-table">
               <thead><tr><th>Item</th><th>Price / day</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>${listings.map((p) => /* HTML */ `<tr>
                 <td><div class="flex">
                   <div><div class="table-name">${escapeHtml(p.title || "Untitled listing")}</div>
                   <div class="table-sub">${escapeHtml(p.category || "")}</div></div>
                 </div></td>
-                <td>${formatCurrency(Number(p.price_per_day || 0) / 100)}</td>
-                <td>${renderBadge(p.status === "active" ? "Active" : p.status === "pending_review" ? "Pending review" : p.status === "rejected" ? "Rejected" : "Unavailable", p.status === "active" ? "" : p.status === "pending_review" ? "amber" : "gray")}</td>
-                <td>${renderButton("edit-listing", "Edit", "", "btn light small", `data-id="${escapeHtml(p.id)}"`)}
+                <td class="listing-price">${formatCurrency(Number(p.price_per_day || 0) / 100)}</td>
+                <td class="listing-status">${renderMyListingStatus(p)}</td>
+                <td class="listing-actions">${renderButton("edit-listing", "Edit", "", "btn light small", `data-id="${escapeHtml(p.id)}"`)}
                   </td>
               </tr>`).join("")}</tbody></table></div>`;
   return renderAccountLayout(
