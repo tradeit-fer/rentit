@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 
 import sqlalchemy as sa
 from sqlalchemy import select, join
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, with_expression
 from sqlalchemy.exc import IntegrityError
 
 from src.services.exceptions import PermissionDeniedError, ConflictError, NotFoundError, ModerationError, BusinessRuleError
@@ -286,9 +286,25 @@ class ListingService:
             return self.db.scalar(stmt)
     
     def get_my_listings(self, owner_id: str) -> list[Listing]:
+
+        rejection_reason = (
+            sa.select(ListingModeration.reason)
+            .where(
+                Listing.status == "rejected",
+                ListingModeration.listing_id == Listing.id,
+                ListingModeration.content_version == Listing.content_version,
+                ListingModeration.status == "rejected",
+                ListingModeration.reviewed_by.is_not(None),
+            )
+            .order_by(ListingModeration.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+
         stmt = (
             sa.select(Listing)
             .options(
+                with_expression(Listing.rejection_reason, rejection_reason),
                 joinedload(Listing.category),
                 joinedload(Listing.location),
                 joinedload(Listing.owner),
