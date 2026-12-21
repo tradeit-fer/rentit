@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from src.dependencies import get_db
 from src.schemas.error import ErrorResponse
-from src.schemas.listing import ListingCreate, ListingResponse, ListingUpdate
+from src.schemas.listing import ListingCreate, ListingResponse, ListingUpdate, MyListingResponse
 from src.services.listing_service import ListingService
 from src.services.exceptions import NotFoundError, ConflictError, BusinessRuleError, PermissionDeniedError
 from src.schemas.moderation import AdminModerationRequest, ListingModerationResponse
@@ -136,7 +136,7 @@ def get_pending_listings(
 # GET /api/v2/listings/me - dohvaca sve vlastite oglase neovisno jesu li odobreni ili ne
 @router.get(
         "/me",
-        response_model=list[ListingResponse]
+        response_model=list[MyListingResponse]
 )
 def get_my_listings(
     db: Session = Depends(get_db),
