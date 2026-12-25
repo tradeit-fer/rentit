@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="styles/styles.css" />
     <link rel="stylesheet" href="styles/responsive.css" />
     <!-- Classic deferred scripts keep the project build-free and allow opening index.html directly. Preserve this order. -->
+    <script defer src="scripts/config.local.js"></script>
     <script defer src="scripts/config.js"></script>
     <script defer src="scripts/core/dom.js"></script>
     <script defer src="scripts/core/formatters.js"></script>
@@ -60,6 +61,7 @@
     <script defer src="scripts/core/router.js"></script>
     <script defer src="scripts/services/auth.js"></script>
     <script defer src="scripts/services/listings.js"></script>
+    <script defer src="scripts/services/maps.js"></script>
     <script defer src="scripts/core/events.js"></script>
     <script defer src="scripts/app.js"></script>
   </head>
@@ -71,7 +73,10 @@
     <div id="modal-root"></div>
     <div id="toast" role="status" aria-live="polite"></div>
     <noscript
-      ><p>Enable JavaScript to browse RentIt. Read README.md for setup instructions.</p></noscript
+      ><p>
+        Enable JavaScript to browse RentIt. Read README.md for setup
+        instructions.
+      </p></noscript
     >
   </body>
 </html>
