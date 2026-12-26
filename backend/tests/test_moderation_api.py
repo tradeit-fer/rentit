@@ -538,3 +538,10 @@ def test_my_listings_requires_login(public_client):
     response = public_client.get("/api/v2/listings/me")
 
     assert response.status_code == 401
+
+def test_archive_listing_unauthenticated(client):
+    response = client.patch(
+        "/api/v2/listings/1/archive"
+    )
+
+    assert response.status_code == 401

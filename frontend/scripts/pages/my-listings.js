@@ -9,6 +9,9 @@ function renderMyListingStatus(listing) {
     case "pending_review":
       return renderBadge("Pending review", "amber");
 
+    case "archived":
+      return renderBadge("Archived", "gray");
+
     case "rejected": {
       const badge = renderBadge("Rejected", "red");
       const reason = listing.rejection_reason?.trim();
@@ -24,6 +27,19 @@ function renderMyListingStatus(listing) {
     default:
       return renderBadge("Unavailable", "gray");
   }
+}
+
+function renderMyListingActions(listing) {
+  if (!["active", "pending_review", "rejected"].includes(listing.status)) {
+    return "—";
+  }
+
+  const attrs = `data-id="${escapeHtml(listing.id)}"`;
+
+  return `<div class="flex gap8">
+    ${renderButton("edit-listing", "Edit", "", "btn light small", attrs)}
+    ${renderButton("archive-listing", "Archive", "", "btn light small", attrs)}
+  </div>`;
 }
 
 function renderMyListingsPage() {
@@ -46,8 +62,7 @@ function renderMyListingsPage() {
                 </div></td>
                 <td class="listing-price">${formatCurrency(Number(p.price_per_day || 0) / 100)}</td>
                 <td class="listing-status">${renderMyListingStatus(p)}</td>
-                <td class="listing-actions">${renderButton("edit-listing", "Edit", "", "btn light small", `data-id="${escapeHtml(p.id)}"`)}
-                  </td>
+                <td class="listing-actions">${renderMyListingActions(p)}</td>
               </tr>`).join("")}</tbody></table></div>`;
   return renderAccountLayout(
     /* HTML */ `${renderPageHeading("My listings", "Your things could be someone else's next great plan.", renderLink("new-listing", "New listing", "plus", "btn small"))}

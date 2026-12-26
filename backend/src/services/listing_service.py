@@ -201,6 +201,35 @@ class ListingService:
                 listing.distance = round(km, 1) if km is not None else None
                 listings.append(listing)
             return listings
+
+    def archive_listing(self, listing_id: int, owner_id: str) -> None:
+        try:
+            stmt = (
+                sa.select(Listing)
+                .where(Listing.id == listing_id)
+                .with_for_update()
+            )
+
+            listing = self.db.scalar(stmt)
+
+            if listing is None:
+                raise NotFoundError("Oglas", listing_id)
+
+            if listing.owner_id != owner_id:
+                raise PermissionDeniedError("You do not own this listing")
+
+            if listing.status not in ("active", "pending_review", "rejected", "archived"):
+                raise ConflictError("Listing cannot be archived")
+
+            if listing.status != "archived":
+                listing.status = "archived"
+                listing.updated_at = datetime.now(timezone.utc)
+
+            self.db.commit()
+
+        except Exception:
+            self.db.rollback()
+            raise
     def update_listing(self, listing_id: int, owner_id: str, data: ListingUpdate) -> Listing:
         try:
             stmt = (

@@ -145,6 +145,35 @@ const listingService = {
         images: draft.images || []
     };
   },
+  async archiveListing(listingId) {
+    const csrfToken = await authService.getCsrfToken();
+    const response = await fetch(
+      `${API_URL}/api/v2/listings/${listingId}/archive`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "X-CSRF-Token": csrfToken
+        }
+      }
+    );
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        throw new Error("Please sign in again.");
+      }
+
+      if (response.status === 403) {
+        throw new Error("You do not have permission to archive this listings.");
+      }
+
+      if (response.status === 409) {
+        throw new Error("Listing cannot be archived.");
+      }
+
+      throw new Error("Could not archive listing.");
+    }
+  },
   async updateListing(listingId, draft) {
     const payload = {
         ...this.buildListingPayload(draft),

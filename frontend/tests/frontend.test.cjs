@@ -624,3 +624,157 @@ test("listing availability fields use day/month/year text input", () => {
     assert.equal(a.evaluate("appState.listing.from"), "2026-11-25");
   } finally { a.close(); }
 });
+// SCRUM-51
+test("Only a confirmed archive updates My listings and clears the public catalogue", async () => {
+  const calls = [];
+  let archived = false;
+
+  const a = createApp(null, async (url, options) => {
+    if (String(url).endsWith("/api/v2/listings/me")) {
+      return {
+        ok: true,
+        json: async () => [
+          {
+            id: 7,
+            title: "Camera <img src=x>",
+            status: archived ? "archived" : "active"
+          },
+          {
+            id: 8,
+            title: "Lens",
+            status: "pending_review"
+          },
+          {
+            id: 9,
+            title: "Tripod",
+            status: "rejected"
+          }
+        ]
+      };
+    }
+
+    if (String(url).endsWith("/api/v1/auth/csrf")) {
+      return {
+        ok: true,
+        json: async () => ({
+          csrf_token: "test"
+        })
+      };
+    }
+
+    if (String(url).endsWith("/api/v2/listings/7/archive")) {
+      calls.push(options);
+
+      archived = calls.length > 1;
+
+      return {
+        ok: archived,
+        status: archived ? 204 : 403
+      };
+    }
+
+    return new Promise(() => {});
+  });
+
+  const button = '[data-action="archive-listing"][data-id="7"]';
+  const confirm = '[data-action="confirm-archive"]';
+
+  const settle = () => new Promise(
+    resolve => setImmediate(resolve)
+  );
+
+  try {
+    a.evaluate(
+      'setSignedInUser({id:"owner",name:"Owner",email:"owner@example.com"})'
+    );
+
+    a.evaluate(
+      'appState.publicListings = [{id:7}]; appState.categoryCounts = {All:1}'
+    );
+
+    a.route("listings");
+
+    await settle();
+
+    assert.equal(
+      a.d.querySelectorAll('[data-action="archive-listing"]').length,
+      3
+    );
+
+    a.click(button);
+
+    assert.equal(
+      a.d.querySelector("#modal-root img"),
+      null
+    );
+
+    a.click('#modal-root .btn[data-action="close"]');
+
+    assert.equal(calls.length, 0);
+
+    a.click(button);
+    a.click(confirm);
+
+    await settle();
+
+    assert.match(
+      a.d.querySelector("#toast").textContent,
+      /permission/
+    );
+
+    assert.equal(
+      a.evaluate("appState.publicListings.length"),
+      1
+    );
+
+    a.click(button);
+    a.click(confirm);
+    a.click(confirm);
+
+    await settle();
+
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].method, "PATCH");
+    assert.equal(calls[1].credentials, "include");
+
+    assert.equal(
+      calls[1].headers["X-CSRF-Token"],
+      "test"
+    );
+
+    assert.equal(
+      a.evaluate("appState.publicListings.length"),
+      0
+    );
+
+    assert.equal(
+      a.evaluate("appState.categoryCounts"),
+      null
+    );
+
+    assert.match(
+      a.d.querySelector("tbody tr").textContent,
+      /Archived/
+    );
+
+    assert.equal(
+      a.d.querySelector(button),
+      null
+    );
+
+    assert.equal(
+      a.d.querySelector('[data-action="edit-listing"][data-id="7"]'),
+      null
+    );
+
+    assert.equal(
+      a.d.querySelectorAll('[data-action="archive-listing"]').length,
+      2
+    );
+
+    assert.deepEqual(a.errors, []);
+
+  } finally {
+    a.close();
+  }
+});
