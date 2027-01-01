@@ -147,3 +147,7 @@ class ListingResponse(BaseModel):
     class Config:
         from_attributes = True
         populate_by_name = True # fleksibilnost za nazive polja
+
+# Dodatni podatci dostupni samo vlasniku oglasa
+class MyListingResponse(ListingResponse):
+    rejection_reason: str | None = None

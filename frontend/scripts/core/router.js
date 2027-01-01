@@ -80,8 +80,15 @@ function renderCurrentRoute() {
       html = renderReviewPage();
       break;
     case "listings":
-      html = renderMyListingsPage();
-      break;
+    if (
+      previousRoute !== currentRoute &&
+      appState.ownListingsStatus !== "loading"
+    ) {
+      appState.ownListingsStatus = "idle";
+    }
+
+    html = renderMyListingsPage();
+    break;
     case "new-listing":
       html = renderListingWizardPage();
       break;

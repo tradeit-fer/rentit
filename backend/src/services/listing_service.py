@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 
 import sqlalchemy as sa
 from sqlalchemy import select, join
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, with_expression
 from sqlalchemy.exc import IntegrityError
 
 from src.services.exceptions import PermissionDeniedError, ConflictError, NotFoundError, ModerationError, BusinessRuleError
@@ -201,6 +201,35 @@ class ListingService:
                 listing.distance = round(km, 1) if km is not None else None
                 listings.append(listing)
             return listings
+
+    def archive_listing(self, listing_id: int, owner_id: str) -> None:
+        try:
+            stmt = (
+                sa.select(Listing)
+                .where(Listing.id == listing_id)
+                .with_for_update()
+            )
+
+            listing = self.db.scalar(stmt)
+
+            if listing is None:
+                raise NotFoundError("Oglas", listing_id)
+
+            if listing.owner_id != owner_id:
+                raise PermissionDeniedError("You do not own this listing")
+
+            if listing.status not in ("active", "pending_review", "rejected", "archived"):
+                raise ConflictError("Listing cannot be archived")
+
+            if listing.status != "archived":
+                listing.status = "archived"
+                listing.updated_at = datetime.now(timezone.utc)
+
+            self.db.commit()
+
+        except Exception:
+            self.db.rollback()
+            raise
     def update_listing(self, listing_id: int, owner_id: str, data: ListingUpdate) -> Listing:
         try:
             stmt = (
@@ -286,9 +315,25 @@ class ListingService:
             return self.db.scalar(stmt)
     
     def get_my_listings(self, owner_id: str) -> list[Listing]:
+
+        rejection_reason = (
+            sa.select(ListingModeration.reason)
+            .where(
+                Listing.status == "rejected",
+                ListingModeration.listing_id == Listing.id,
+                ListingModeration.content_version == Listing.content_version,
+                ListingModeration.status == "rejected",
+                ListingModeration.reviewed_by.is_not(None),
+            )
+            .order_by(ListingModeration.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+
         stmt = (
             sa.select(Listing)
             .options(
+                with_expression(Listing.rejection_reason, rejection_reason),
                 joinedload(Listing.category),
                 joinedload(Listing.location),
                 joinedload(Listing.owner),

@@ -104,7 +104,7 @@ def calculate_quote(db: Session, quote_data: RentalQuoteCreate) -> RentalQuoteRe
     izračun je bez stanja, a konačne cijene upisuju se u rental_terms pri prihvaćanju zahtjeva.
     """
     listing = db.get(Listing, quote_data.listing_id)
-    if not listing:
+    if not listing or listing.status != "active":
         return None
 
     if not _is_valid_duration(quote_data.start_date, quote_data.end_date):
@@ -143,8 +143,8 @@ def create_booking(
     Vraća None ako oglas ne postoji, najmoprimac je vlasnik, datumi nisu ispravni
     ili je termin već zauzet.
     """
-    listing = db.get(Listing, booking_data.listing_id)
-    if not listing or listing.owner_id == renter_id:
+    listing = db.get(Listing, booking_data.listing_id, with_for_update=True, populate_existing=True)
+    if not listing or listing.status != "active" or listing.owner_id == renter_id:
         return None
 
     if not _is_valid_duration(booking_data.start_date, booking_data.end_date):
