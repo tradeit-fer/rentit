@@ -295,6 +295,97 @@ document.addEventListener("click", async (event) => {
         "Excellent, everything as agreed!",
       ][appState.rating];
       break;
+    case "archive-listing": {
+      const listing = appState.ownListings.find(
+          p => String(p.id) === el.dataset.id
+      );
+
+      if (!listing || !isSignedIn()) break;
+
+      showModal(`
+        ${renderDialogHeading("Archive listing?")}
+
+        <p>
+          <strong>${escapeHtml(listing.title || "Untitled listing")}</strong>
+          will disappear from Explore and stop accepting new requests.
+          Existing rentals and agreed prices will stay the same.
+        </p>
+
+        <p>
+          You can still see this listing in My listings,
+          but you won't be able to edit it.
+        </p>
+
+        <div class="flex gap8">
+          ${renderButton(
+              "close",
+              "Cancel",
+              "",
+              "btn light"
+          )}
+
+          ${renderButton(
+              "confirm-archive",
+              "Archive listing",
+              "",
+              "btn",
+              `data-id="${escapeHtml(listing.id)}"`
+          )}
+        </div>
+      `);
+
+      break;
+    }
+    case "confirm-archive": {
+      const id = el.dataset.id;
+      const ownerId = appState.auth.user?.id;
+
+      if (!ownerId || el.disabled) break;
+
+      el.disabled = true;
+      el.textContent = "Archiving…";
+
+      try {
+        await listingService.archiveListing(id);
+      } catch (error) {
+        if (el.isConnected) closeModal();
+
+        showToast(
+            error.message || "Could not archive listing."
+        );
+
+        break;
+      }
+
+      if (el.isConnected) closeModal();
+
+      publicListingsRequestId++;
+
+      appState.publicListings = [];
+      appState.publicListingsStatus = "idle";
+      appState.categoryCounts = null;
+
+      if (appState.auth.user?.id !== ownerId) break;
+
+      if (String(appState.editId) === id) {
+        appState.editId = null;
+      }
+
+      appState.ownListingsStatus = "idle";
+
+      if (
+        currentRoute === "listings" ||
+        currentRoute.startsWith("explore") ||
+        currentRoute.startsWith("product/api-")
+      ) {
+        renderCurrentRoute();
+      }
+
+      showToast("Listing archived.");
+
+      break;
+    }
+
     case "edit-listing": {
       const listing = appState.ownListings.find(
           p => String(p.id) === el.dataset.id

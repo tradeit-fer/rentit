@@ -241,6 +241,36 @@ def create_listing(
         )
     return new_listing
 
+@router.patch(
+        "/{listing_id}/archive",
+        status_code=status.HTTP_204_NO_CONTENT
+)
+def archive_listing(
+    listing_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    _csrf=Depends(verify_csrf)
+):
+    try:
+        ListingService(db).archive_listing(
+            listing_id=listing_id,
+            owner_id=current_user.id
+        )
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=e.message
+        ) from e
+    except PermissionDeniedError as e:
+        raise HTTPException(
+            status_code=403,
+            detail=e.message
+        ) from e
+    except ConflictError as e:
+        raise HTTPException(
+            status_code=409,
+            detail=e.message
+        ) from e
 @router.put(
     "/{listing_id}",
     response_model=ListingResponse
