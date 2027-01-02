@@ -16,8 +16,9 @@ os.environ.setdefault("FRONTEND_URL", "http://localhost:8000")
 from src.database import Base
 from src.dependencies import get_db
 from src.main import app
-from src.models import Listing, Rental, RentalRequest, RentalTerms, User
-from src.services import rental_service
+from src.models import Listing, PaymentCustomer, Rental, RentalRequest, RentalTerms, User
+from src.services import payment_service, rental_service
+from src.services.payment_provider import ProviderPayment
 from src.services.session_service import get_current_session, hash_token
 
 
@@ -329,15 +330,37 @@ def test_archive_preserves_rental_terms_and_handover(archive_app):
                 listing_id=1,
                 renter_id="other",
                 start_date=datetime(2030, 1, 1),
-                end_date=datetime(2030, 1, 3)
+                end_date=datetime(2030, 1, 2)
+            )
+        )
+        db.add(
+            PaymentCustomer(
+                user_id="other",
+                provider="stripe",
+                provider_customer_id="cus_test_other",
+                default_payment_method_id="pm_test_other",
             )
         )
 
         db.commit()
 
-        rental_id = rental_service.accept_request(
+        rental = rental_service.accept_request(
             db, 1, "owner"
-        ).id
+        )
+
+        class FakeProvider:
+            def authorize_deposit(self, **kwargs):
+                return ProviderPayment(
+                    payment_id="pi_archive_test",
+                    status="requires_capture",
+                    amount_cents=0,
+                    currency="eur",
+                )
+
+        payment_service.authorize_rental_deposit(
+            db, rental, "owner", FakeProvider()
+        )
+        rental_id = rental.id
 
         db.get(Listing, 1).price_cents = 2000
         db.commit()
@@ -347,9 +370,9 @@ def test_archive_preserves_rental_terms_and_handover(archive_app):
     with Session(engine) as db:
         terms = db.get(RentalTerms, rental_id)
 
-        assert terms.rental_amount_cents == 3000
-        assert terms.platform_fee_cents == 300
-        assert terms.total_amount_cents == 3300
+        assert terms.rental_amount_cents == 1500
+        assert terms.platform_fee_cents == 150
+        assert terms.total_amount_cents == 1650
 
         assert db.get(
             Rental, rental_id

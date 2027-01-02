@@ -278,6 +278,10 @@ test("listing wizard requires authentication to publish", () => {
     a.submit("#listing-form");
     assert.equal(a.evaluate("appState.listingStep"), 2);
     a.field("#listing-price", "20");
+    a.field("#listing-deposit", "100");
+    a.field("#listing-location", "Zagreb");
+    a.field("#listing-from", "01/01/2027");
+    a.field("#listing-to", "02/01/2027");
     a.submit("#listing-form");
     assert.equal(a.evaluate("appState.listingStep"), 3);
     a.field('[name="listing-terms"]', true);

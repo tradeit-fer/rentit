@@ -45,6 +45,7 @@ def listing():
     return SimpleNamespace(
         id=7,
         owner_id="owner-1",
+        status="active",
         price_cents=1200,
         deposit_cents=5000,
     )
