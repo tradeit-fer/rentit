@@ -23,6 +23,9 @@ function renderRentalsPage() {
     const status = statusLabels[r.rental_status || r.status] || r.rental_status || r.status;
     const image = r.listing_image && /^(data:image\/(jpeg|png|webp);base64,|https?:\/\/)/i.test(r.listing_image)
       ? r.listing_image : null;
+    const acceptAction = tab === "owner" && r.status === "pending"
+      ? `<button type="button" class="btn small" data-action="accept-rental" data-request-id="${Number(r.id)}">Accept request</button>`
+      : "";
     return `<article class="rental-card">
       ${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(r.listing_title)}" />` : renderImage("calculator.svg", r.listing_title)}
       <div>
@@ -34,6 +37,7 @@ function renderRentalsPage() {
       <div class="rental-actions">
         ${renderBadge(escapeHtml(status), ["pending", "payment_pending"].includes(r.status) ? "amber" : "")}
         ${r.total_cents == null ? "" : `<div><b>${formatCurrency(r.total_cents / 100)}</b><br /><small>total including fees</small></div>`}
+        ${acceptAction}
         ${renderLink("product/api-" + Number(r.listing_id), "View listing", "arrow", "btn small light")}
       </div>
     </article>`;

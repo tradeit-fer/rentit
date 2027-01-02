@@ -229,13 +229,30 @@ document.addEventListener("click", async (event) => {
     case "retry-rental-requests":
       loadRentalRequests();
       break;
-    case "accept-rental":
-      el.textContent = "Accepted";
+    case "accept-rental": {
+      const requestId = Number(el.dataset.requestId);
+      if (!Number.isSafeInteger(requestId) || requestId < 1) {
+        showToast("This rental request could not be identified. Refresh My rentals and try again.", "error");
+        break;
+      }
+
       el.disabled = true;
-      el.closest(".rental-card").querySelector(".badge").outerHTML =
-        renderBadge("Confirmed");
-      showToast("Request accepted.");
+      el.textContent = "Accepting…";
+      try {
+        const result = await rentalService.acceptRequest(requestId);
+        await loadRentalRequests();
+        if (result.status === "confirmed" && ["authorized", "not_required"].includes(result.deposit_authorization_status)) {
+          showToast("Request accepted and deposit authorization confirmed.");
+        } else {
+          showToast("The deposit could not be authorized. The rental request has been marked as payment failed; ask the renter to check their saved card.", "error");
+        }
+      } catch (error) {
+        showToast(error instanceof TypeError ? "The backend could not be reached. Check that it is running and try again." : error.message || "Could not accept this rental request.", "error");
+        el.disabled = false;
+        el.textContent = "Accept request";
+      }
       break;
+    }
     case "cancel-rental":
       showModal(
         /* HTML */ `${renderDialogHeading("Request cancellation")}
